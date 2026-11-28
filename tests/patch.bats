@@ -107,11 +107,14 @@ sum() {
 }
 
 @test "a file a tweak added that a version brings is yours, and Diablo II's own is replaced" {
-    printf 'd2' >"${game}/Game.exe"
-    launcher backup_game
+    mkdir -p "${BATS_TEST_TMPDIR}/d2"
+    printf 'd2' >"${BATS_TEST_TMPDIR}/d2/Game.exe"
+    rmdir "$game"
+    launcher "copy_game ${BATS_TEST_TMPDIR}/d2"
     publish_mxl 1.0 a.mpq=alpha
     launcher 'fetch_manifest && store_version 1.0 && install_version 1.0'
     printf 'tweak' >"${game}/ddraw.ini"
+    launcher backup_game
     publish_mxl 1.1 a.mpq=alpha ddraw.ini=mxl Game.exe=mxl
     answer 0
     run launcher 'fetch_manifest && store_version 1.1 && apply_version 1.1'
@@ -186,6 +189,20 @@ sum() {
     cmp "${d2}/patches/2.14.6.sha1" "${game}/d2launcher-patch.sha1"
     run launcher installed_tag
     [ "$output" = 2.14.6 ]
+}
+
+@test "a game folder without its list of Diablo II files takes it from its backup" {
+    printf 'd2' >"${game}/Game.exe"
+    launcher backup_game
+    printf 'tweak' >"${game}/ddraw.ini"
+    run launcher migrate_game_list
+    [ "$status" -eq 0 ]
+    [ "$(cat "${game}/d2launcher-game.list")" = Game.exe ]
+    rm "${game}/d2launcher-game.list"
+    printf 'no tar' >"${d2}/backup/diablo2.tar"
+    run launcher migrate_game_list
+    [ "$status" -eq 0 ]
+    [ ! -e "${game}/d2launcher-game.list" ]
 }
 
 @test "a broken 4.x zip stays where it is" {
