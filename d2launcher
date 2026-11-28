@@ -12,6 +12,8 @@ VERSION='{{VERSION}}'
 WINE_URL='https://github.com/Kron4ek/Wine-Builds/releases/download/proton-11.0-2/wine-proton-11.0-2-amd64-wow64.tar.xz'
 WINE_SHA256='f166f7daa1a37b3c8e0ade213a6e7915e582091804071a58a4a32c6c672e1595'
 WINE_VERSION='wine-11.0-gdc26e618470 (Proton)'
+# Its binaries load through glibc's loader, which NixOS and musl systems lack.
+WINE_LOADER='/lib64/ld-linux-x86-64.so.2'
 # The ddraw.dll of the game folder loads as on Windows: before Wine's own.
 # Windows programs get no menu entries or file types in the desktop.
 WINE_OVERRIDES='ddraw=n,b;winemenubuilder.exe=d'
@@ -26,8 +28,10 @@ REQUIRES=(zenity curl jq unzip zip tar xz sha1sum sha256sum flock pgrep)
 # Without every MPQ of a full installation, Diablo II asks for its disc.
 MPQS=(d2char d2data d2exp d2music d2sfx d2speech d2video d2xmusic d2xtalk d2xvideo)
 # Each file of a Median XL version as sha1sum lists it: 40 hex digits, two
-# spaces, a plain file name. A name never leads out of the game folder.
-SUM_LINE='^[0-9a-f]{40}  [A-Za-z0-9][A-Za-z0-9._ -]*$'
+# spaces, a plain file name. A name never leads out of the game folder, and
+# never ends in a space, which read drops.
+FILE_NAME='[A-Za-z0-9]([A-Za-z0-9._ -]*[A-Za-z0-9._-])?'
+SUM_LINE="^[0-9a-f]{40}  ${FILE_NAME}\$"
 
 # --- Places and settings
 
@@ -56,43 +60,49 @@ defaults() {
     prefix="${home}/wineprefix"
     median_xl=true
     d2stats=false
+    keep=()
 }
 
 # What a first start writes: every setting at its default.
 settings_template() {
     cat <<'EOF'
-# D2Launcher settings, each at its default. Change a value to change the setting.
+# D2Launcher settings
 # https://github.com/murkl/d2launcher/blob/main/docs/REFERENCE.md#settings
 
-# The command line of Diablo II, as in Steam: arguments, or a command around %command%.
+# Command line of Diablo II, as in Steam. Arguments, or a command around %command%.
 launch_options=-3dfx
 
-# The Median XL channel, public or beta.
+# Median XL channel, public or beta.
 channel=public
 
-# A Wine of your own, such as /usr/bin/wine. Empty for the bundled one.
+# Wine that runs the game, such as /usr/bin/wine. Empty uses the bundled Wine.
 wine=
 
-# The Wine prefix.
+# Wine prefix of the game.
 prefix=~/.d2launcher/wineprefix
 
-# Median XL on top of Diablo II. Off, Play starts Diablo II alone, from a folder of its own.
+# Median XL on top of Diablo II. With false, Play starts plain Diablo II from a separate folder.
 median_xl=true
 
-# D2Stats beside Median XL: Play starts it first, then the game through sigma-loader.
+# D2Stats beside Median XL. With true, Play starts D2Stats, then the game through sigma-loader.
 d2stats=false
+
+# Game folder file that Median XL updates leave untouched, such as ddraw.ini. One line per file.
+keep=
 EOF
 }
 
-# Reads a settings file over the current values and prints what is wrong with
-# it. Each value is checked here, so a mistake shows at the start, with its line.
+# Reads a settings file over the defaults and puts its values in force with the
+# game folder they choose. A mistake leaves the values as they were and is in
+# problem, with its line.
 read_settings() {
-    local n=0 line key value program
+    local n=0 line key value program launch_options channel wine prefix median_xl d2stats keep
+    defaults
     while IFS= read -r line || [[ -n $line ]]; do
         n=$((n + 1))
         [[ ! $line =~ ^[[:space:]]*(#|$) ]] || continue
         if [[ ! $line =~ ^[[:space:]]*([A-Za-z0-9_]+)=(.*)$ ]]; then
-            echo "Line ${n} is no setting=value."
+            problem="Line ${n} is no setting=value."
             return 1
         fi
         key="${BASH_REMATCH[1]}"
@@ -104,27 +114,27 @@ read_settings() {
         launch_options)
             case $value in
             *[\;\&\|\<\>\$\`\\\(\)\{\}\"\']*)
-                echo "Line ${n}: launch_options runs without a shell. Leave out ; & | < > \$ \` \\ ( ) { } and quotes."
+                problem="Line ${n}: launch_options runs without a shell. Leave out ; & | < > \$ \` \\ ( ) { } and quotes."
                 return 1
                 ;;
             esac
             program="$(launch_program "$value")"
             if [[ -n $program ]] && ! command -v "$program" >/dev/null; then
-                echo "Line ${n}: launch_options runs ${program}, which is not installed."
+                problem="Line ${n}: ${program} not installed."
                 return 1
             fi
             launch_options="$value"
             ;;
         channel)
             if [[ $value != public && $value != beta ]]; then
-                echo "Line ${n}: channel is public or beta."
+                problem="Line ${n}: channel is public or beta."
                 return 1
             fi
             channel="$value"
             ;;
         wine)
             if [[ -n $value ]] && ! type -P "$value" >/dev/null; then
-                echo "Line ${n}: wine names no program: ${value}"
+                problem="Line ${n}: ${value} not found."
                 return 1
             fi
             # A path, so wineserver is found beside it.
@@ -133,28 +143,39 @@ read_settings() {
             ;;
         prefix)
             if [[ -n $value && $value != /* ]]; then
-                echo "Line ${n}: prefix is an absolute path, such as ~/Games/diablo2."
+                problem="Line ${n}: prefix is an absolute path, such as ~/Games/diablo2."
                 return 1
             fi
             prefix="${value:-${home}/wineprefix}"
             ;;
         median_xl | d2stats)
             if [[ $value != true && $value != false ]]; then
-                echo "Line ${n}: ${key} is true or false."
+                problem="Line ${n}: ${key} is true or false."
                 return 1
             fi
             printf -v "$key" '%s' "$value"
             ;;
+        keep)
+            if [[ -n $value && ! $value =~ ^${FILE_NAME}$ ]]; then
+                problem="Line ${n}: keep is a file name of the game folder, such as ddraw.ini."
+                return 1
+            fi
+            [[ -z $value ]] || keep+=("$value")
+            ;;
         *)
-            echo "Line ${n}: there is no setting ${key}. They are launch_options, channel, wine, prefix, median_xl and d2stats."
+            problem="Line ${n}: unknown setting ${key}. Settings: launch_options, channel, wine, prefix, median_xl, d2stats, keep."
             return 1
             ;;
         esac
     done <"$1"
     if [[ $d2stats == true && $median_xl == false ]]; then
-        echo 'd2stats reads Median XL and needs median_xl=true.'
+        problem='d2stats=true requires median_xl=true.'
         return 1
     fi
+    declare -g launch_options="$launch_options" channel="$channel" wine="$wine" prefix="$prefix" \
+        median_xl="$median_xl" d2stats="$d2stats" game="${game%-vanilla}"
+    declare -ga keep=("${keep[@]}")
+    [[ $median_xl == true ]] || game+='-vanilla'
 }
 
 # The program launch options run the game with: the first word in front of
@@ -169,43 +190,37 @@ launch_program() {
     [[ $word == '%command%' ]] || printf '%s' "${word/#\~\//${HOME}/}"
 }
 
+# Whether a file holds nothing but whitespace.
+blank() {
+    ! grep -q '[^[:space:]]' "$1"
+}
+
 # The settings of ~/.d2launcher/d2launcher.conf. A mistake opens the editor.
 load_settings() {
-    local problem
-    if [[ ! -f $conf ]]; then
+    if [[ ! -f $conf ]] || blank "$conf"; then
         settings_template >"${conf}.part"
         mv -f "${conf}.part" "$conf"
     fi
-    while ! problem="$(defaults && read_settings "$conf")"; do
-        ui_error "$(esc "${conf}"): $(esc "$problem")"
-        edit_settings || exit 1
-    done
-    use_settings
-}
-
-# The settings of the file in force, and the game folder they choose.
-use_settings() {
-    defaults
-    read_settings "$conf" >/dev/null
-    game="${game%-vanilla}"
-    [[ $median_xl == true ]] || game+='-vanilla'
+    read_settings "$conf" && return 0
+    ui_error "$(esc "${conf}"): $(esc "$problem")"
+    edit_settings || exit 1
 }
 
 # The settings in an editor. What you save is checked first, and a mistake opens
 # the editor again with your text.
 edit_settings() {
-    local text problem draft="${run}/settings"
+    local text draft="${run}/settings"
     cp "$conf" "$draft"
     while true; do
         text="$(ui_text Configuration --editable --filename="$draft" --ok-label=Save --cancel-label=Cancel)" || return 1
         printf '%s\n' "$text" >"$draft"
-        problem="$(defaults && read_settings "$draft")" && break
+        ! blank "$draft" || settings_template >"$draft"
+        read_settings "$draft" && break
         ui_error "$(esc "$problem")"
     done
     cp "$draft" "${conf}.part"
     mv -f "${conf}.part" "$conf"
-    use_settings
-    notify 'Settings saved.'
+    notify 'Settings saved'
 }
 
 # --- Log
@@ -225,7 +240,7 @@ log_stream() {
 }
 
 log_hint() {
-    printf 'The log has the details:\n%s' "$(esc "$logfile")"
+    printf 'Details in the log:\n%s' "$(esc "$logfile")"
 }
 
 # Each start writes a log of its own. The four before it stay as .1 to .4 and
@@ -281,14 +296,20 @@ ui_list() {
     ui --list --width=450 --height=420 --text="$(header)\n" --column="$1" "${@:2}"
 }
 
-# A menu. Prints the line chosen, or ? for the help button, and logs it.
+# A menu. Prints the line chosen, empty for the way back, and logs it. The help
+# button opens the reference at the section named as the menu, the main menu at
+# its top, and leaves the menu open.
 ui_menu() {
-    local title="$1" back="$2" choice status=0
+    local title="$1" back="$2" choice section=''
     shift 2
-    choice="$(ui_list "$title" --ok-label=Ok --cancel-label="$back" --extra-button='?' "$@")" || status=$?
+    [[ $title == Menu ]] || section="${title,,}"
+    while true; do
+        choice="$(ui_list "$title" --ok-label=Ok --cancel-label="$back" --extra-button='?' "$@")" || true
+        [[ $choice == '?' ]] || break
+        open_docs "${section// /-}"
+    done
     log "${title}: ${choice:-${back}}"
     printf '%s' "$choice"
-    return "$status"
 }
 
 # The versions above every list: monospace and bold as in 4.x, the launcher in
@@ -301,10 +322,10 @@ header() {
         "$(esc "$(version)")" "$(esc "${mxl:-not installed}")" "$(esc "$(wine_name)")"
 }
 
-# Runs a command as a job behind a progress dialog and returns its status. The
-# dialog opens after half a second, follows the job's "# text" lines, and Cancel
-# stops the job with everything it started. What the job prints on stderr is in
-# the log before it ends.
+# Runs a command as a job behind a progress dialog and returns its status, 130
+# after Cancel. The dialog opens after half a second, follows the job's "# text"
+# lines, and Cancel stops the job with everything it started. What the job
+# prints on stderr is in the log before it ends.
 ui_progress() {
     local cancel=() text pid feed status=0 started=$SECONDS _
     if [[ $1 == --no-cancel ]]; then
@@ -326,16 +347,31 @@ ui_progress() {
     if kill -0 "$pid" 2>/dev/null; then
         tail -s 0.2 -f --pid="$pid" "$feed" | {
             ui --progress --pulsate --auto-close --width=360 --text="$(esc "$text")" "${cancel[@]}" ||
-                ((${#cancel[@]})) || kill -- -"$pid" 2>/dev/null
+                ((${#cancel[@]})) || { kill -- -"$pid" 2>/dev/null && : >"${feed}.cancelled"; }
         } || true
     fi
-    rm -f "$feed"
     wait "$pid" || status=$?
+    [[ ! -f ${feed}.cancelled ]] || status=130
+    rm -f "$feed" "${feed}.cancelled"
     if ((status == 0)); then
         log "${text}: done in $((SECONDS - started)) s"
+    elif ((status == 130)); then
+        log "${text}: cancelled"
     else
         log "${text}: failed with status ${status}"
     fi
+    return "$status"
+}
+
+# ui_progress with the message given for a failure, and none after Cancel.
+step() {
+    local options=() status=0
+    if [[ $1 == --no-cancel ]]; then
+        options=("$1")
+        shift
+    fi
+    ui_progress "${options[@]}" "$1" "${@:3}" || status=$?
+    ((status == 0 || status == 130)) || ui_error "$2\n\n$(log_hint)"
     return "$status"
 }
 
@@ -346,7 +382,7 @@ job() {
     bash -c 'source "$1"
         job_start
         eval "$2"
-        "${@:3}"' _ "${dir}/d2launcher" "$(declare -p run game channel wine prefix median_xl)" "$@"
+        "${@:3}"' _ "${dir}/d2launcher" "$(declare -p run game channel wine prefix median_xl keep)" "$@"
 }
 
 # The start of a job in its bash: a failure stops it, and the log names the command.
@@ -370,12 +406,14 @@ notify() {
     ui --notification --text="$1" >/dev/null 2>&1 9>&- &
 }
 
-# The reference in the browser, or its address where no browser opens.
+# The reference in the browser at the section given, or its link where no
+# browser opens.
 open_docs() {
+    local url="${DOCS_URL}${1:+#$1}"
     if command -v xdg-open >/dev/null; then
-        xdg-open "$DOCS_URL" >/dev/null 2>&1 9>&- &
+        xdg-open "$url" >/dev/null 2>&1 9>&- &
     else
-        ui_info "The reference is at\n${DOCS_URL}"
+        ui_info "Reference\n\n${url}"
     fi
 }
 
@@ -426,30 +464,25 @@ ready_wine() {
     if [[ $wine == "${wine_home}/bin/wine" ]]; then
         [[ ! -x $wine ]] || installed="$("$wine" --version 2>/dev/null)" || true
         if [[ $installed != "$WINE_VERSION" ]]; then
-            if has_saves && ! ui_progress 'Backing up the saves' zip_saves "$(saves_backup)"; then
-                ui_error "The saves could not be backed up before the new Wine.\n\n$(log_hint)"
-                return 1
+            if has_saves; then
+                step 'Backing up the saves' 'Saves backup failed' \
+                    zip_saves "$(saves_backup)" || return 1
             fi
-            if ! ui_progress 'Downloading Wine' install_wine; then
-                ui_error "Wine could not be installed.\n\n$(log_hint)"
-                return 1
-            fi
+            step 'Downloading Wine' 'Wine installation failed' install_wine || return 1
         fi
     fi
     if [[ ! -f ${prefix}/system.reg ]]; then
-        if ! ui_progress --no-cancel 'Setting up Wine' setup_prefix --init; then
+        if ! step --no-cancel 'Setting up Wine' 'Wine prefix setup failed' setup_prefix --init; then
             with_wine "${wine%/*}/wineserver" -k || true
-            ui_error "Wine could not set up its prefix.\n\n$(log_hint)"
             return 1
         fi
     elif [[ -n $installed && $installed != "$WINE_VERSION" ]] &&
-        ! ui_progress --no-cancel 'Updating the Wine prefix' setup_prefix --update; then
+        ! step --no-cancel 'Updating the Wine prefix' 'Wine prefix update failed' setup_prefix --update; then
         with_wine "${wine%/*}/wineserver" -k || true
-        ui_error "Wine could not update its prefix.\n\n$(log_hint)"
         return 1
     fi
     if ! game_on_win7; then
-        ui_error "Wine could not set the Windows version of the game.\n\n$(log_hint)"
+        ui_error "Windows version setup failed\n\n$(log_hint)"
         return 1
     fi
     log "Wine: $("$wine" --version 2>/dev/null) at ${wine}"
@@ -470,7 +503,11 @@ game_on_win7() {
 install_wine() {
     local part="${wine_home}.part" tarball="${run}/wine.tar.xz"
     if [[ $(uname -m) != x86_64 ]]; then
-        echo "The bundled Wine runs on x86_64, this is $(uname -m). Set wine to a Wine of your own." >&2
+        echo 'x86_64 required for the bundled Wine. Set wine to another Wine.' >&2
+        return 1
+    fi
+    if [[ ! -e $WINE_LOADER ]]; then
+        echo 'glibc required for the bundled Wine. Set wine to another Wine.' >&2
         return 1
     fi
     fetch -o "$tarball" "$WINE_URL"
@@ -513,16 +550,9 @@ run_program() {
 }
 
 reinstall_wine() {
-    if [[ $wine != "${wine_home}/bin/wine" ]]; then
-        ui_info "D2Launcher runs your Wine, $(esc "$wine"). The bundled one is not in use."
-        return 0
-    fi
     ui_ask 'Download Wine again?' --ok-label=Download --cancel-label=Cancel || return 0
-    if ! ui_progress 'Downloading Wine' install_wine; then
-        ui_error "Wine could not be installed.\n\n$(log_hint)"
-        return 0
-    fi
-    notify 'Wine is installed.'
+    step 'Downloading Wine' 'Wine installation failed' install_wine || return 0
+    notify 'Wine installed'
 }
 
 # --- The game
@@ -530,12 +560,12 @@ reinstall_wine() {
 # Everything a game needs, set up where it is missing: the game folder, Wine,
 # Median XL when it is on, and D2GL for -3dfx with its start values.
 ready() {
-    ready_game && ready_wine && ready_mxl && ready_glide && seed_d2gl
+    ready_game && ready_wine && { [[ $median_xl == false ]] || newest_mxl true; } && ready_glide && seed_d2gl
 }
 
 # The game, once it is ready. With d2stats on, D2Stats starts first and the game
 # through sigma-loader, which D2Stats reads it through. The launcher ends with
-# the game.
+# the game, and stays when it does not start.
 start_game() {
     local exe='Diablo II.exe'
     ready || return 0
@@ -543,14 +573,15 @@ start_game() {
         ready_d2stats && ready_sigma_loader && start_d2stats || return 0
         exe='sigma-loader.exe'
     fi
-    launch "$exe"
+    launch "$exe" || return 0
     exit 0
 }
 
 # The game in its folder, wrapped in the launch options as Steam does it:
-# %command% stands for the game, without it the options are its arguments.
+# %command% stands for the game, without it the options are its arguments. A
+# game that fails within ten seconds did not start.
 launch() {
-    local command=("$wine" "$1") options argv=() token found=false
+    local command=("$wine" "$1") options argv=() token found=false started=$SECONDS status=0
     read -ra options <<<"$launch_options"
     for token in "${options[@]}"; do
         [[ $token != \~/* ]] || token="${HOME}/${token#\~/}"
@@ -563,17 +594,21 @@ launch() {
     done
     "$found" || argv=("${command[@]}" "${argv[@]}")
     log "Starting ${argv[*]}"
-    (cd "$game" && with_wine "${argv[@]}") 2>&1 | log_stream game || log "Diablo II ended with status $?"
+    (cd "$game" && with_wine "${argv[@]}") 2>&1 | log_stream game || status=$?
+    ((status == 0)) || log "Diablo II ended with status ${status}"
+    if ((status != 0 && SECONDS - started < 10)); then
+        ui_error "Diablo II did not start\n\n$(log_hint)"
+        return 1
+    fi
 }
 
 # The game folder. A first start restores the backup or copies an installation.
 ready_game() {
     [[ ! -d $game ]] || return 0
     if [[ -f $(game_backup) ]] &&
-        ui_ask 'There is a backup of Diablo II. Restore it?' --ok-label=Restore --cancel-label='Choose a Folder'; then
-        ui_progress --no-cancel 'Restoring Diablo II' restore_game && return 0
-        ui_error "The backup could not be restored.\n\n$(log_hint)"
-        return 1
+        ui_ask 'Restore the Diablo II backup?' --ok-label=Restore --cancel-label='Choose a Folder'; then
+        step --no-cancel 'Restoring Diablo II' 'Restore failed' restore_game
+        return
     fi
     setup_game
 }
@@ -582,7 +617,7 @@ ready_game() {
 # XL need is checked before anything is written.
 setup_game() {
     local from found missing need free
-    ui_info 'Choose the folder of your Diablo II installation with Lord of Destruction. D2Launcher copies it and sets up the rest.'
+    ui_info 'Choose the Diablo II folder with Lord of Destruction. D2Launcher copies it.'
     found="$(find_game)"
     from="$(ui --file-selection --directory ${found:+"--filename=${found}/"})" || return 1
     from="${from%/}"
@@ -590,12 +625,12 @@ setup_game() {
         ui_error "$(esc "$from") holds D2Launcher itself. Choose the Diablo II folder."
         return 1
     fi
-    if [[ -z $(find "$from" -maxdepth 1 -iname game.exe -print -quit) ]]; then
-        ui_error "$(esc "$from") holds no Game.exe. Choose the Diablo II folder."
+    if [[ -z $(find "$from" -maxdepth 1 -iname 'diablo ii.exe' -print -quit) ]]; then
+        ui_error "No Diablo II.exe in $(esc "$from")\n\nChoose the Diablo II folder."
         return 1
     fi
     missing="$(missing_mpqs "$from")"
-    if [[ -n $missing ]] && ! ui_ask "These files are missing: ${missing}\n\nWithout them Diablo II asks for its disc. Use the folder anyway?" \
+    if [[ -n $missing ]] && ! ui_ask "Use the folder anyway?\n\nMissing: ${missing% }. Diablo II asks for its disc without them." \
         --ok-label='Use Anyway' --cancel-label=Back --default-cancel; then
         return 1
     fi
@@ -605,22 +640,20 @@ setup_game() {
     need=$((need * 2 + 3 * 1024 ** 3))
     free="$(df --output=avail -B1 "$home" | tail -n 1)"
     if ((free < need)); then
-        ui_error "Diablo II needs $(numfmt --to=iec-i "$need")B free in $(esc "$home"), there are $(numfmt --to=iec-i "$free")B."
+        ui_error "Not enough disk space\n\n$(numfmt --to=iec-i "$need")B required in $(esc "$home"), $(numfmt --to=iec-i "$free")B available."
         return 1
     fi
-    if ! ui_progress 'Copying Diablo II' copy_game "$from"; then
-        ui_error "Diablo II could not be copied.\n\n$(log_hint)"
-        return 1
-    fi
-    ui_progress 'Backing up Diablo II' backup_game || ui_error "The backup failed.\n\n$(log_hint)"
-    notify 'Diablo II is set up.'
+    step 'Copying Diablo II' 'Diablo II copy failed' copy_game "$from" || return 1
+    step 'Backing up Diablo II' 'Backup failed' backup_game || true
+    notify 'Diablo II set up'
 }
 
-# A folder that holds Diablo II where Wine, Lutris, Bottles, Steam or a mounted
-# disk put it, within five seconds. Empty for none.
+# A folder that holds Diablo II where Wine, Lutris, Bottles as a package or a
+# Flatpak, Steam or a mounted disk put it, within five seconds. Empty for none.
 find_game() {
     local data="${XDG_DATA_HOME:-${HOME}/.local/share}" root roots=() found
-    for root in "${HOME}/.wine" "${HOME}/Games" "${data}/bottles" "${data}/Steam/steamapps/compatdata" /run/media /media \
+    for root in "${HOME}/.wine" "${HOME}/Games" "${data}/bottles" \
+        "${HOME}/.var/app/com.usebottles.bottles/data/bottles" "${data}/Steam/steamapps/compatdata" /run/media /media \
         "${HOME}/Downloads"; do
         [[ ! -d $root ]] || roots+=("$root")
     done
@@ -650,11 +683,12 @@ copy_game() {
 # D2GL for -3dfx where the game folder lacks a Glide wrapper. Median XL brings
 # one, Diablo II alone does not. Your tweak d2gl wins, as in the Tweaks menu.
 ready_glide() {
-    local tweak="${user_tweaks}/d2gl.sh"
+    local tweak="${user_tweaks}/d2gl.sh" status=0
     [[ " ${launch_options} " == *' -3dfx '* && ! -f ${game}/glide3x.dll ]] || return 0
     [[ -f $tweak ]] || tweak="${dir}/tweaks/d2gl.sh"
-    run_tweak D2GL "$tweak" && return 0
-    ui_error "D2GL could not be installed.\n\n$(log_hint)"
+    run_tweak D2GL "$tweak" || status=$?
+    ((status == 0)) && return 0
+    ((status == 130)) || ui_error "D2GL installation failed\n\n$(log_hint)"
     return 1
 }
 
@@ -690,41 +724,37 @@ installed_tag() {
     printf '%s' "${tag#d2launcher-mxl-}"
 }
 
-# Before a game, the newest Median XL of the channel, unless you play the one you
-# have. The first one installs without a question. Without the server, the one
-# you have starts.
-ready_mxl() {
-    local latest installed
-    [[ $median_xl == true ]] || return 0
+# The newest Median XL of the channel, the first one without a question. Before a
+# game you may play the one you have instead, and it starts when the server or
+# the download fails.
+newest_mxl() {
+    local play="$1" latest installed status=0
     installed="$(installed_tag)"
-    if ! ui_progress 'Checking for Median XL updates' fetch_manifest; then
-        [[ -z $installed ]] || return 0
-        ui_error "Median XL is not installed, and its server is out of reach.\n\n$(log_hint)"
+    ui_progress 'Checking for Median XL updates' fetch_manifest || status=$?
+    if ((status != 0)); then
+        [[ $play == false || -z $installed ]] || return 0
+        ((status == 130)) || ui_error "Median XL server unreachable\n\n$(log_hint)"
         return 1
     fi
     latest="$(jq -r .tag "${run}/manifest.json")"
-    [[ $latest != "$installed" ]] || return 0
-    if [[ -n $installed ]] &&
-        ! ui_ask "Median XL ${latest} is available." --ok-label=Update --cancel-label="Play ${installed}"; then
-        return 0
-    fi
-    update_mxl "$latest"
-}
-
-check_mxl() {
-    local latest installed
-    ready_game || return 0
-    if ! ui_progress 'Checking for Median XL updates' fetch_manifest; then
-        ui_error "The Median XL server is out of reach.\n\n$(log_hint)"
-        return 0
-    fi
-    latest="$(jq -r .tag "${run}/manifest.json")"
-    installed="$(installed_tag)"
     if [[ $latest == "$installed" ]]; then
-        ui_info "Median XL ${installed} is up to date."
-    elif ui_ask "Median XL ${latest} is available." --ok-label=Update --cancel-label=Later; then
-        update_mxl "$latest" || true
+        [[ $play == true ]] || ui_info "Median XL ${installed} is up to date."
+        return 0
     fi
+    if [[ -n $installed ]]; then
+        if [[ $play == true ]]; then
+            ui_ask "Update to Median XL ${latest}?" --ok-label=Update --cancel-label="Play ${installed}" || return 0
+        else
+            ui_ask "Update to Median XL ${latest}?" --ok-label=Update --cancel-label=Later || return 0
+        fi
+    fi
+    step "Downloading Median XL ${latest}" "Median XL ${latest} download failed" store_version "$latest" ||
+        status=$?
+    if ((status != 0)); then
+        [[ $play == true && -n $installed && $status != 130 ]] && return 0
+        return 1
+    fi
+    apply_version "$latest" && prune_store
 }
 
 # The manifest of the channel, checked before anything reads it.
@@ -744,14 +774,6 @@ valid_list() {
         echo "${1##*/} has a line that is no sha1 and file name" >&2
         return 1
     fi
-}
-
-update_mxl() {
-    if ! ui_progress "Downloading Median XL $1" store_version "$1"; then
-        ui_error "Median XL $1 could not be downloaded.\n\n$(log_hint)"
-        return 1
-    fi
-    apply_version "$1" && prune_store
 }
 
 # Brings a version into the store: its list, and each file the store lacks. A
@@ -787,60 +809,110 @@ sha1() {
     printf '%s' "${line%% *}"
 }
 
-# Puts a version from the store into the game. A file that differs from what the
-# last update put there is yours: it stays unless you replace it.
+# Puts a version from the store into the game. A file of yours stays unless you
+# replace it, and one that keep names stays in any case.
 apply_version() {
-    local tag="$1" answer keep=()
-    mapfile -t keep < <(changed_files | grep -Fxf <(cut -c43- "${patches}/${tag}.sha1") || true)
-    if ((${#keep[@]})); then
-        answer="$(ui_ask "You changed these files since Median XL $(installed_tag):\n\n<tt>$(esc "$(printf '%s\n' "${keep[@]}")")</tt>\n\nKeep them?" \
+    local tag="$1" answer own mine=()
+    own="$(own_files "$tag")" || return 1
+    [[ -z $own ]] || mapfile -t mine <<<"$own"
+    if ((${#mine[@]})); then
+        answer="$(ui_ask "Keep changed files?\n\n<tt>$(esc "$own")</tt>\n\nThey differ from Median XL ${tag}. Replace backs them up first." \
             --ok-label='Keep Mine' --extra-button=Replace --cancel-label=Cancel)" && answer=Keep || true
         case $answer in
         Keep) ;;
-        Replace) keep=() ;;
+        Replace) mine=() ;;
         *) return 1 ;;
         esac
     fi
-    if ! ui_progress --no-cancel "Installing Median XL ${tag}" install_version "$tag" "${keep[@]}"; then
-        ui_error "Median XL ${tag} could not be installed.\n\n$(log_hint)"
-        return 1
-    fi
-    notify "Median XL ${tag} is installed."
+    step --no-cancel "Installing Median XL ${tag}" "Median XL ${tag} installation failed" \
+        install_version "$tag" "${mine[@]}" || return 1
+    notify "Median XL ${tag} installed"
 }
 
-# The files of the last update that differ now, one per line. sha1sum quotes a
-# name with a space, and SUM_LINE allows no quote or backslash to escape.
-changed_files() {
-    [[ -f ${game}/d2launcher-patch.sha1 ]] || return 0
-    (cd "$game" && LC_ALL=C sha1sum -c --quiet d2launcher-patch.sha1 2>/dev/null || true) |
+# The files of a list the game holds with other content, one per line. sha1sum
+# quotes a name with a space, and SUM_LINE allows no quote or backslash to escape.
+differing() {
+    (cd "$game" && LC_ALL=C sha1sum -c --quiet "$1" 2>/dev/null || true) |
         sed -n "/: FAILED\$/{s///;s/^'\(.*\)'\$/\1/;p}"
 }
 
+# The files of a version the game holds with other content that are yours: changed
+# since the last update, or added by you or a tweak. Diablo II's own files, as its
+# backup holds them, and the ones keep names are left out. A first install has none.
+own_files() {
+    local list="${patches}/$1.sha1" last="${game}/d2launcher-patch.sha1" name
+    local -A from_last=() changed=() base=()
+    [[ -f $last ]] || return 0
+    while IFS= read -r name; do from_last[$name]=1; done < <(cut -c43- "$last")
+    while IFS= read -r name; do changed[$name]=1; done < <(differing "$last")
+    while IFS= read -r name; do base[$name]=1; done < <(game_files)
+    while IFS= read -r name; do
+        ! kept "$name" || continue
+        if [[ -n ${from_last[$name]:-} ]]; then
+            [[ -n ${changed[$name]:-} ]] || continue
+        else
+            [[ -z ${base[$name]:-} ]] || continue
+        fi
+        printf '%s\n' "$name"
+    done < <(differing "$list")
+}
+
+# The files of the game folder in its backup, as the copy of Diablo II had them.
+game_files() {
+    [[ -f $(game_backup) ]] || return 0
+    tar -tf "$(game_backup)" | sed -n "s|^${game##*/}/\([^/]\{1,\}\)\$|\1|p"
+}
+
+# Wine finds a file in any case.
+kept() {
+    local name
+    for name in "${keep[@]}"; do
+        [[ ${name,,} != "${1,,}" ]] || return 0
+    done
+    return 1
+}
+
+# Writes each file of the version the game lacks or holds with other content,
+# except the ones kept. What it replaces of yours goes into a backup first.
 install_version() {
-    local tag="$1" list="${patches}/$1.sha1" sum name
-    local -A keep=() changed=() differ=()
+    local tag="$1" list="${patches}/$1.sha1" sum name own backup
+    local -A mine=() changed=() differ=() write=()
     shift
-    for name; do keep[$name]=1; done
-    while IFS= read -r name; do changed[$name]=1; done < <(changed_files)
-    cd "$game"
-    while IFS= read -r name; do differ[$name]=1; done < <(
-        LC_ALL=C sha1sum -c --quiet "$list" 2>/dev/null | sed -n "/: FAILED\( open or read\)\{0,1\}\$/{s///;s/^'\(.*\)'\$/\1/;p}" || true
+    for name; do mine[$name]=1; done
+    own="$(own_files "$tag")"
+    while IFS= read -r name; do changed[$name]=1; done < <(
+        [[ ! -f ${game}/d2launcher-patch.sha1 ]] || differing "${game}/d2launcher-patch.sha1"
     )
+    while IFS= read -r name; do differ[$name]=1; done < <(differing "$list")
+    cd "$game"
     while read -r sum name; do
-        [[ -n ${differ[$name]:-} && -z ${keep[$name]:-} ]] || continue
+        if [[ ! -e $name ]] || { [[ -n ${differ[$name]:-} && -z ${mine[$name]:-} ]] && ! kept "$name"; }; then
+            write[$name]=1
+        fi
+    done <"$list"
+    backup="${backups}/median-xl-$(date +%Y%m%d-%H%M%S)"
+    while IFS= read -r name; do
+        [[ -n $name && -n ${write[$name]:-} ]] || continue
+        mkdir -p "$backup"
+        cp -a -- "$name" "${backup}/"
+    done <<<"$own"
+    while read -r sum name; do
+        [[ -n ${write[$name]:-} ]] || continue
         cp --reflink=auto "${patches}/files/${sum}" "${name}.part"
         mv -f "${name}.part" "$name"
     done <"$list"
-    # What the last version brought and this one does not goes, unless it is yours.
+    # What the last version brought and this one does not goes, unless it is yours or kept.
     if [[ -f d2launcher-patch.sha1 ]]; then
         while IFS= read -r name; do
-            [[ -n ${changed[$name]:-} ]] || rm -f -- "$name"
+            [[ -n ${changed[$name]:-} ]] || kept "$name" || rm -f -- "$name"
         done < <(comm -23 <(cut -c43- d2launcher-patch.sha1 | sort) <(cut -c43- "$list" | sort))
     fi
-    # Read back: each file the update wrote is the one the list names.
+    # Read back: each file the update wrote or found is the one the list names.
     while read -r sum name; do
-        [[ -n ${keep[$name]:-} ]] || printf '%s  %s\n' "$sum" "$name"
-    done <"$list" | LC_ALL=C sha1sum -c --quiet
+        [[ -n ${write[$name]:-} || -z ${differ[$name]:-} ]] || continue
+        printf '%s  %s\n' "$sum" "$name"
+    done <"$list" >"${run}/read-back"
+    [[ ! -s ${run}/read-back ]] || LC_ALL=C sha1sum -c --quiet "${run}/read-back"
     cp "$list" d2launcher-patch.sha1.part
     mv -f d2launcher-patch.sha1.part d2launcher-patch.sha1
     printf '%s\n' "$tag" >d2launcher-patch.version.part
@@ -882,15 +954,12 @@ choose_version() {
             rows+=(FALSE "$tag" '')
         fi
     done < <(versions)
-    if ((${#rows[@]} == 0)); then
-        ui_info 'No Median XL version is stored yet. Check for an update first.'
-        return 0
-    fi
     # A radio list without a choice prints nothing, so the newest stands in.
     [[ " ${rows[*]} " == *' TRUE '* ]] || rows[0]=TRUE
     choice="$(ui_list '' --radiolist --column='Choose Version' --column='' --ok-label=Install --cancel-label=Back "${rows[@]}")" ||
         return 0
-    [[ $choice != "$installed" ]] || ui_ask "Median XL ${choice} is installed. Install it again?" || return 0
+    [[ $choice != "$installed" ]] ||
+        ui_ask "Reinstall Median XL ${choice}?" --ok-label=Reinstall --cancel-label=Cancel || return 0
     apply_version "$choice" || true
 }
 
@@ -898,9 +967,7 @@ choose_version() {
 
 ready_d2stats() {
     [[ ! -f ${stats}/D2Stats.exe ]] || return 0
-    ui_progress 'Downloading D2Stats' install_d2stats && return 0
-    ui_error "D2Stats could not be installed.\n\n$(log_hint)"
-    return 1
+    step 'Downloading D2Stats' 'D2Stats installation failed' install_d2stats
 }
 
 # The newest D2Stats, with its settings, notifier rules and sounds kept.
@@ -923,9 +990,8 @@ install_d2stats() {
 
 ready_sigma_loader() {
     [[ ! -f ${game}/sigma-loader.exe ]] || return 0
-    ui_progress 'Downloading sigma-loader' fetch_file "$SIGMA_LOADER_URL" "${game}/sigma-loader.exe" && return 0
-    ui_error "sigma-loader could not be downloaded.\n\n$(log_hint)"
-    return 1
+    step 'Downloading sigma-loader' 'sigma-loader download failed' \
+        fetch_file "$SIGMA_LOADER_URL" "${game}/sigma-loader.exe"
 }
 
 # D2Stats, waited for up to 30 seconds, as the game has to start after it.
@@ -937,20 +1003,18 @@ start_d2stats() {
         pgrep -x D2Stats.exe >/dev/null && return 0
         sleep 0.5
     done
-    ui_error "D2Stats did not start within 30 seconds.\n\n$(log_hint)"
+    ui_error "D2Stats did not start\n\n$(log_hint)"
     return 1
 }
 
 update_d2stats() {
-    ui_ask 'Update D2Stats and sigma-loader to their newest releases? Your D2Stats settings, notifier rules and sounds stay.' \
+    ui_ask 'Update D2Stats and sigma-loader?\n\nD2Stats settings, notifier rules and sounds are kept.' \
         --ok-label=Update --cancel-label=Cancel || return 0
     ready_game || return 0
-    if ! ui_progress 'Downloading D2Stats' install_d2stats ||
-        ! ui_progress 'Downloading sigma-loader' fetch_file "$SIGMA_LOADER_URL" "${game}/sigma-loader.exe"; then
-        ui_error "D2Stats could not be installed.\n\n$(log_hint)"
-        return 0
-    fi
-    notify 'D2Stats is installed.'
+    step 'Downloading D2Stats' 'D2Stats installation failed' install_d2stats &&
+        step 'Downloading sigma-loader' 'sigma-loader download failed' \
+            fetch_file "$SIGMA_LOADER_URL" "${game}/sigma-loader.exe" || return 0
+    notify 'D2Stats installed'
 }
 
 # --- Tweaks
@@ -970,23 +1034,17 @@ tweaks_menu() {
         rows+=("$name" "$(sed -n '2s/^# //p' "${path[$name]}")")
     done < <(printf '%s\n' "${!path[@]}" | sort)
     while true; do
-        choice="$(ui_list Tweaks --width=600 --column='' --ok-label=Ok --cancel-label=Back --extra-button='?' "${rows[@]}")" ||
-            true
-        case $choice in
-        '') return 0 ;;
-        '?')
-            open_docs
-            continue
-            ;;
-        esac
+        choice="$(ui_menu Tweaks Back --width=600 --column='' "${rows[@]}")"
+        [[ -n $choice ]] || return 0
         ui_text "$choice" --filename="${path[$choice]}" --ok-label=Install --cancel-label=Back >/dev/null || continue
         ready_game || continue
         status=0
         run_tweak "$choice" "${path[$choice]}" || status=$?
+        ((status != 130)) || continue
         output="$(tail -n 12 "${run}/tweak/tweak.log")"
         output="${output:+\n\n<tt>$(esc "$output")</tt>}"
         if ((status == 0)); then
-            ui_info "${choice} is installed.${output}"
+            ui_info "${choice} installed${output}"
         else
             ui_error "${choice} failed with status ${status}.${output}\n\n$(log_hint)"
         fi
@@ -1038,24 +1096,17 @@ restore_game() {
 }
 
 create_backup() {
-    ready_game || return 0
-    if ! ui_progress 'Backing up Diablo II' backup_game; then
-        ui_error "The backup failed.\n\n$(log_hint)"
-        return 0
-    fi
-    notify 'Diablo II is backed up.'
+    step 'Backing up Diablo II' 'Backup failed' backup_game || return 0
+    notify 'Diablo II backed up'
 }
 
 restore_backup() {
     local when
     when="$(date -r "$(game_backup)" '+%F %R')"
-    ui_ask "Restore the backup of ${when}?\n\nIt replaces the Diablo II folder, the saves stay. What else changed since then is lost." \
+    ui_ask "Restore the backup of ${when}?\n\nIt replaces the Diablo II folder. Saves stay unchanged. Later changes are lost." \
         --ok-label=Restore --cancel-label=Cancel --default-cancel || return 0
-    if ! ui_progress --no-cancel 'Restoring Diablo II' restore_game; then
-        ui_error "The backup could not be restored.\n\n$(log_hint)"
-        return 0
-    fi
-    notify 'Diablo II is restored.'
+    step --no-cancel 'Restoring Diablo II' 'Restore failed' restore_game || return 0
+    notify 'Diablo II restored'
 }
 
 # The savegames as a zip: for an export, and in the backup folder before
@@ -1082,14 +1133,10 @@ saves_backup() {
 
 export_saves() {
     local folder file
-    ready_wine || return 0
     folder="$(ui --file-selection --directory)" || return 0
     file="${folder}/$(saves_name)-$(date '+%Y-%m-%d-%H%M').zip"
-    if ! ui_progress 'Exporting the saves' zip_saves "$file"; then
-        ui_error "The saves could not be exported.\n\n$(log_hint)"
-        return 0
-    fi
-    ui_info "Your saves are in\n$(esc "$file")"
+    step 'Exporting the saves' 'Export failed' zip_saves "$file" || return 0
+    ui_info "Saves exported\n\n$(esc "$file")"
 }
 
 # Imported savegames replace those of the same name. Those go into the backup
@@ -1099,19 +1146,18 @@ import_saves() {
     ready_wine || return 0
     file="$(ui --file-selection --file-filter="Saves | $(saves_name)-*.zip")" || return 0
     if ! unzip -tq "$file" >/dev/null; then
-        ui_error "$(esc "$file") is no readable zip."
+        ui_error "Zip file unreadable\n\n$(esc "$file")"
         return 0
     fi
     saved="$(saves_backup)"
-    if { has_saves && ! ui_progress 'Backing up the saves' zip_saves "$saved"; } ||
-        ! ui_progress --no-cancel 'Importing the saves' unzip_saves "$file"; then
-        ui_error "The saves could not be imported.\n\n$(log_hint)"
-        return 0
+    if has_saves; then
+        step 'Backing up the saves' 'Import failed' zip_saves "$saved" || return 0
     fi
+    step --no-cancel 'Importing the saves' 'Import failed' unzip_saves "$file" || return 0
     if [[ -f $saved ]]; then
-        ui_info "Your saves are imported. Those you had are in\n$(esc "$saved")"
+        ui_info "Saves imported\n\nPrevious saves: $(esc "$saved")"
     else
-        ui_info 'Your saves are imported.'
+        ui_info 'Saves imported'
     fi
 }
 
@@ -1149,12 +1195,13 @@ fetch_file() {
     mv -f "$2.part" "$2"
 }
 
-# The newest release as tag, download and sha256, separated by tabs.
+# The newest release into the file given: tag, download and sha256, separated
+# by tabs.
 fetch_release() {
     fetch --max-time 30 "$RELEASE_URL" | jq -er '.tag_name as $tag | .assets[]
         | select(.name == "d2launcher-\($tag).tar.gz") | [$tag, .browser_download_url, (.digest // "")] | @tsv' \
-        >"${run}/release.part"
-    mv -f "${run}/release.part" "${run}/release"
+        >"$1.part"
+    mv -f "$1.part" "$1"
 }
 
 # A copy unpacked by hand: its folder is the user's. A package manager installs
@@ -1167,21 +1214,17 @@ portable() {
 # others, so their menu has no entry for it.
 update_launcher() {
     local latest url digest
-    if ! ui_progress 'Checking for D2Launcher updates' fetch_release; then
-        ui_error "The newest release cannot be read.\n\n$(log_hint)"
+    step 'Checking for D2Launcher updates' 'Update check failed' fetch_release "${run}/release" ||
         return 0
-    fi
     IFS=$'\t' read -r latest url digest <"${run}/release"
     if [[ $latest == "$(version)" ]]; then
-        ui_ask "D2Launcher ${latest} is up to date. Install it again?" --ok-label=Install --cancel-label=Cancel || return 0
-    else
-        ui_ask "D2Launcher ${latest} is available." --ok-label=Update --cancel-label=Later || return 0
-    fi
-    if ! ui_progress --no-cancel "Installing D2Launcher ${latest}" install_release "$latest" "$url" "$digest"; then
-        ui_error "D2Launcher ${latest} could not be installed.\n\n$(log_hint)"
+        ui_info "D2Launcher ${latest} is up to date."
         return 0
     fi
-    ui_info "D2Launcher ${latest} is installed and starts again."
+    ui_ask "Update to D2Launcher ${latest}?" --ok-label=Update --cancel-label=Later || return 0
+    step --no-cancel "Installing D2Launcher ${latest}" "D2Launcher ${latest} installation failed" \
+        install_release "$latest" "$url" "$digest" || return 0
+    ui_info "D2Launcher ${latest} installed\n\nIt restarts now."
     rm -rf "$run"
     exec "${dir}/d2launcher"
 }
@@ -1210,9 +1253,9 @@ install_release() {
 notify_update() {
     local latest
     portable || return 0
-    job fetch_release 2> >(log_stream launcher) || return 0
-    latest="$(cut -f1 "${run}/release")"
-    [[ $latest == "$(version)" ]] || notify "D2Launcher ${latest} is available. Settings has Update D2Launcher."
+    job fetch_release "${run}/newest" 2> >(log_stream launcher) || return 0
+    latest="$(cut -f1 "${run}/newest")"
+    [[ $latest == "$(version)" ]] || notify "D2Launcher ${latest} available. Update in Settings."
 }
 
 # A copy unpacked by hand gets a menu entry of its own, pointing here. Otherwise
@@ -1238,93 +1281,83 @@ menu_entry() {
 
 # --- Menus
 
-# Median XL only when it is on.
+# Each menu offers only what can run, read again after each action, which may
+# change it. Median XL only when it is on.
 main_menu() {
     local choice items
     while true; do
         items=(Play)
         [[ $median_xl == false ]] || items+=('Median XL')
-        items+=(Tweaks Settings)
-        choice="$(ui_menu Menu Exit "${items[@]}")" || true
+        items+=(Tweaks Backups Settings)
+        choice="$(ui_menu Menu Exit "${items[@]}")"
         case $choice in
         Play) start_game ;;
         'Median XL') mxl_menu ;;
         Tweaks) tweaks_menu ;;
+        Backups) backups_menu ;;
         Settings) settings_menu ;;
-        '?') open_docs ;;
         *) return 0 ;;
         esac
     done
 }
 
+# Choose Version with a version in the store.
 mxl_menu() {
-    local choice
+    local choice items
     while true; do
-        choice="$(ui_menu 'Median XL' Back 'Check for Updates' 'Choose Version')" || true
+        items=('Check for Updates')
+        [[ -z $(versions) ]] || items+=('Choose Version')
+        choice="$(ui_menu 'Median XL' Back "${items[@]}")"
         case $choice in
-        'Check for Updates') check_mxl ;;
+        'Check for Updates') ready_game && newest_mxl false || true ;;
         'Choose Version') choose_version ;;
-        '?') open_docs ;;
         *) return 0 ;;
         esac
     done
 }
 
-# Only what can run: the launcher update for a copy unpacked by hand, the
-# D2Stats update when it is on. Read again after each action, which may change it.
+# cnc-ddraw Settings with its program in the game folder, Reinstall Wine for the
+# bundled one, the launcher update for a copy unpacked by hand, the D2Stats
+# update when it is on.
 settings_menu() {
     local choice items
     while true; do
-        items=(Configuration Tools Backups)
+        items=(Configuration 'Wine Configuration')
+        [[ ! -f "${game}/cnc-ddraw config.exe" ]] || items+=('cnc-ddraw Settings')
+        items+=('Run Program')
+        [[ $wine != "${wine_home}/bin/wine" ]] || items+=('Reinstall Wine')
         ! portable || items+=('Update D2Launcher')
         [[ $d2stats != true ]] || items+=('Update D2Stats')
-        choice="$(ui_menu Settings Back "${items[@]}")" || true
+        choice="$(ui_menu Settings Back "${items[@]}")"
         case $choice in
         Configuration) edit_settings || true ;;
-        Tools) tools_menu ;;
-        Backups) backups_menu ;;
-        'Update D2Launcher') update_launcher ;;
-        'Update D2Stats') update_d2stats ;;
-        '?') open_docs ;;
-        *) return 0 ;;
-        esac
-    done
-}
-
-# cnc-ddraw Settings with its program in the game folder.
-tools_menu() {
-    local choice items
-    while true; do
-        items=('Wine Configuration')
-        [[ ! -f "${game}/cnc-ddraw config.exe" ]] || items+=('cnc-ddraw Settings')
-        items+=('Run Program' 'Reinstall Wine')
-        choice="$(ui_menu Tools Back "${items[@]}")" || true
-        case $choice in
         'Wine Configuration') ready_wine && run_wine winecfg || true ;;
         'cnc-ddraw Settings') ready_wine && (cd "$game" && run_wine 'cnc-ddraw config.exe') || true ;;
         'Run Program') run_program ;;
         'Reinstall Wine') reinstall_wine ;;
-        '?') open_docs ;;
+        'Update D2Launcher') update_launcher ;;
+        'Update D2Stats') update_d2stats ;;
         *) return 0 ;;
         esac
     done
 }
 
-# Restore Backup only with a backup, Export Saves only with saves.
+# Create Backup with a game folder, Restore Backup with a backup, Export Saves
+# with saves.
 backups_menu() {
     local choice items
     while true; do
-        items=('Create Backup')
+        items=()
+        [[ ! -d $game ]] || items+=('Create Backup')
         [[ ! -f $(game_backup) ]] || items+=('Restore Backup')
         ! has_saves || items+=('Export Saves')
         items+=('Import Saves')
-        choice="$(ui_menu Backups Back "${items[@]}")" || true
+        choice="$(ui_menu Backups Back "${items[@]}")"
         case $choice in
         'Create Backup') create_backup ;;
         'Restore Backup') restore_backup ;;
         'Export Saves') export_saves ;;
         'Import Saves') import_saves ;;
-        '?') open_docs ;;
         *) return 0 ;;
         esac
     done
@@ -1371,7 +1404,7 @@ migrate_menu_entry() {
 # into every file. It is read that way one last time, in a shell of its own,
 # and kept as d2launcher.conf.bak.
 migrate_settings() {
-    local values=() options=() words=() line problem
+    local values=() options=() words=() line
     [[ -f $conf ]] && grep -qE '^[[:space:]]*(d2_exe|d2_args|update_check|mxl_update_check|gui_width)=' "$conf" ||
         return 0
     # A file with a setting of today, set or commented out, has its form already.
@@ -1409,11 +1442,11 @@ migrate_settings() {
     set_setting "${conf}.new" channel "${values[3]}" public
     set_setting "${conf}.new" wine "${values[4]}" "${wine_home}/bin/wine"
     set_setting "${conf}.new" prefix "${values[5]}" "${home}/wineprefix"
-    problem="$(defaults && read_settings "${conf}.new")" || log "Settings: the new file says: ${problem}"
+    read_settings "${conf}.new" || log "Settings: the new file says: ${problem}"
     [[ ${values[6]} == 'Diablo II.exe' ]] || log "Settings: d2_exe=${values[6]} is gone, the game starts Diablo II.exe"
     mv -f "$conf" "${conf}.bak"
     mv -f "${conf}.new" "$conf"
-    notify "Your settings have a new form. The old ones are in ${conf}.bak."
+    notify "Settings migrated. Previous settings: ${conf}.bak"
 }
 
 # The settings 4.x appends to a file that lacks them, each a line of its own.
@@ -1484,10 +1517,8 @@ migrate_patches() {
     for zip in "${patches}"/d2launcher-mxl-*.zip; do
         tag="${zip##*/d2launcher-mxl-}"
         tag="${tag%.zip}"
-        if ! ui_progress --no-cancel "Moving Median XL ${tag} into the new store" store_zip "$zip" "$tag"; then
-            ui_error "Median XL ${tag} could not move into the new store.\n\n$(log_hint)"
-            return 0
-        fi
+        step --no-cancel "Moving Median XL ${tag} into the new store" "Median XL ${tag} migration failed" \
+            store_zip "$zip" "$tag" || return 0
     done
     tag="$(installed_tag)"
     if [[ -n $tag && ! -f ${game}/d2launcher-patch.sha1 && -f ${patches}/${tag}.sha1 ]]; then
@@ -1528,7 +1559,7 @@ check_requirements() {
         command -v "$command" >/dev/null || missing+=("$command")
     done
     ((${#missing[@]})) || return 0
-    text="D2Launcher needs ${missing[*]}. Your package manager installs them."
+    text="${missing[*]} required. Install them with the package manager."
     echo "$text" >&2
     ui_error "$text" 2>/dev/null
     exit 1
@@ -1560,7 +1591,7 @@ main() {
     mkdir -p "$home" "$backups" "$cache"
     exec 9>"${home}/d2launcher.lock"
     if ! flock -n 9; then
-        ui --notification --text='D2Launcher is running already.' >/dev/null 2>&1 9>&- &
+        ui --notification --text='D2Launcher already running.' >/dev/null 2>&1 9>&- &
         return 0
     fi
     rotate_logs

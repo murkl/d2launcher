@@ -12,7 +12,16 @@ setup() {
     [ "$status" -eq 0 ]
     [ "$output" = "-3dfx|public|${d2}/bin/wine/bin/wine|${d2}/wineprefix|true|false" ]
     run grep -Ev '^(#|$)' "${d2}/d2launcher.conf"
-    [ "${lines[*]}" = 'launch_options=-3dfx channel=public wine= prefix=~/.d2launcher/wineprefix median_xl=true d2stats=false' ]
+    [ "${lines[*]}" = 'launch_options=-3dfx channel=public wine= prefix=~/.d2launcher/wineprefix median_xl=true d2stats=false keep=' ]
+}
+
+@test "a blank file takes every setting at its default" {
+    mkdir -p "$d2"
+    printf '\n  \n\t\n' >"${d2}/d2launcher.conf"
+    run launcher 'load_settings'
+    [ "$status" -eq 0 ]
+    run grep -Ev '^(#|$)' "${d2}/d2launcher.conf"
+    [ "${lines[*]}" = 'launch_options=-3dfx channel=public wine= prefix=~/.d2launcher/wineprefix median_xl=true d2stats=false keep=' ]
 }
 
 @test "a setting takes quotes and ~ as a shell would write them" {
@@ -27,22 +36,31 @@ setup() {
     local line rule
     while IFS='|' read -r line rule; do
         printf '# settings\n%s\n' "$line" >"${BATS_TEST_TMPDIR}/conf"
-        run launcher "read_settings ${BATS_TEST_TMPDIR}/conf"
+        run launcher "read_settings ${BATS_TEST_TMPDIR}/conf || { echo \"\$problem\"; exit 1; }"
         [ "$status" -eq 1 ]
         [[ $output == "Line 2"*"$rule"* ]]
     done <<'EOF'
 export PULSE_LATENCY_MSEC=120| is no setting=value
-d2_args=-3dfx|there is no setting d2_args
+d2_args=-3dfx|unknown setting d2_args
 channel=alpha|channel is public or beta
 d2stats=yes|d2stats is true or false
 median_xl=no|median_xl is true or false
-launch_options=no-such-wrapper %command% -3dfx|launch_options runs no-such-wrapper, which is not installed
+launch_options=no-such-wrapper %command% -3dfx|no-such-wrapper not installed
 launch_options=gamemoderun %command%; rm x|launch_options runs without a shell
 launch_options=$(id) %command%|launch_options runs without a shell
-wine=/no/such/wine|wine names no program
-wine=log|wine names no program
+wine=/no/such/wine|/no/such/wine not found
+wine=log|log not found
 prefix=games/diablo2|prefix is an absolute path
+keep=../d2launcher.conf|keep is a file name of the game folder
+keep=Save/Hero.d2s|keep is a file name of the game folder
 EOF
+}
+
+@test "keep names a file a line" {
+    printf 'keep=ddraw.ini\nkeep=\nkeep=D2GL.json\n' >"${BATS_TEST_TMPDIR}/conf"
+    run launcher "read_settings ${BATS_TEST_TMPDIR}/conf && printf '%s|' \"\${keep[@]}\""
+    [ "$status" -eq 0 ]
+    [ "$output" = 'ddraw.ini|D2GL.json|' ]
 }
 
 @test "a program in front of %command% has to be installed, variables and arguments not" {
@@ -63,9 +81,9 @@ EOF
 
 @test "d2stats needs Median XL" {
     printf 'd2stats=true\nmedian_xl=false\n' >"${BATS_TEST_TMPDIR}/conf"
-    run launcher "read_settings ${BATS_TEST_TMPDIR}/conf"
+    run launcher "read_settings ${BATS_TEST_TMPDIR}/conf || { echo \"\$problem\"; exit 1; }"
     [ "$status" -eq 1 ]
-    [ "$output" = 'd2stats reads Median XL and needs median_xl=true.' ]
+    [ "$output" = 'd2stats=true requires median_xl=true.' ]
 }
 
 @test "launch options wrap the game as in Steam" {
@@ -95,7 +113,7 @@ EOF
     [ "$status" -eq 0 ]
     cmp "${BATS_TEST_DIRNAME}/fixtures/d2launcher-4.conf" "${d2}/d2launcher.conf.bak"
     run grep -Ev '^(#|$)' "${d2}/d2launcher.conf"
-    [ "${lines[*]}" = 'launch_options=PULSE_LATENCY_MSEC=120 gamemoderun %command% -3dfx -log -dxnocompatmodefix channel=public wine= prefix=~/.d2launcher/wineprefix median_xl=true d2stats=false' ]
+    [ "${lines[*]}" = 'launch_options=PULSE_LATENCY_MSEC=120 gamemoderun %command% -3dfx -log -dxnocompatmodefix channel=public wine= prefix=~/.d2launcher/wineprefix median_xl=true d2stats=false keep=' ]
     cp "${d2}/d2launcher.conf" "${BATS_TEST_TMPDIR}/migrated"
     run launcher 'migrate_settings && load_settings'
     [ "$status" -eq 0 ]
@@ -109,7 +127,7 @@ EOF
     run launcher migrate_settings
     [ "$status" -eq 0 ]
     run grep -Ev '^(#|$)' "${d2}/d2launcher.conf"
-    [ "${lines[*]}" = 'launch_options=lutris lutris:rungame/diablo-2 %command% channel=beta wine= prefix=~/.d2launcher/wineprefix median_xl=true d2stats=false' ]
+    [ "${lines[*]}" = 'launch_options=lutris lutris:rungame/diablo-2 %command% channel=beta wine= prefix=~/.d2launcher/wineprefix median_xl=true d2stats=false keep=' ]
 }
 
 @test "a 4.x start between new ones appends its defaults, which go without a second migration" {

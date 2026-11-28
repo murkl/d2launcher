@@ -29,7 +29,7 @@ publish_release() {
     answer 0
     run launcher update_d2stats
     [ "$status" -eq 0 ]
-    grep -q 'D2Stats could not be installed' "${STUB}/calls"
+    grep -q 'D2Stats installation failed' "${STUB}/calls"
     [ "$(cat "${d2}/bin/d2-stats/D2Stats.exe")" = old ]
 }
 
@@ -75,7 +75,7 @@ publish_release() {
     answer 0
     run launcher restore_backup
     [ "$status" -eq 0 ]
-    grep -q 'The backup could not be restored' "${STUB}/calls"
+    grep -q 'Restore failed' "${STUB}/calls"
     [ "$(cat "${game}/Game.exe")" = mine ]
 }
 
@@ -87,30 +87,38 @@ publish_release() {
     [ "$(cat "${d2}/backup/diablo2.tar")" = old ]
 }
 
-@test "a folder without Game.exe, or without the space for the rest, is refused before a copy" {
+@test "a folder without Diablo II.exe, or without the space for the rest, is refused before a copy" {
     local from="${BATS_TEST_TMPDIR}/d2"
     mkdir -p "$from"
     touch "${from}/"{d2char,d2data,d2exp,d2music,d2sfx,d2speech,d2video,d2xmusic,d2xtalk,d2xvideo}.mpq
     answer 0 "$from"
     run launcher setup_game
     [ "$status" -eq 1 ]
-    grep -q -- "--error --width=360 --text=${from} holds no Game.exe." "${STUB}/calls"
-    touch "${from}/Game.exe"
+    grep -q -- "--error --width=360 --text=No Diablo II.exe in ${from}" "${STUB}/calls"
+    touch "${from}/Diablo II.exe"
     echo 1000 >"${STUB}/free"
     answer 0 "$from"
     run launcher setup_game
     [ "$status" -eq 1 ]
-    grep -Eq -- "--error --width=360 --text=Diablo II needs [0-9.,]+GiB free in ${d2}, there are 1000B." "${STUB}/calls"
+    grep -Eq -- "--error --width=360 --text=Not enough disk space\\\\n\\\\n[0-9.,]+GiB required in ${d2}, 1000B available." "${STUB}/calls"
     [ ! -e "$game" ]
+}
+
+@test "a Diablo II in a Flatpak of Bottles is found" {
+    local found="${HOME}/.var/app/com.usebottles.bottles/data/bottles/bottles/D2/drive_c/Program Files (x86)/Diablo II"
+    mkdir -p "$found"
+    touch "${found}/d2exp.mpq"
+    run launcher find_game
+    [ "$output" = "$found" ]
 }
 
 @test "Diablo II alone keeps its saves in Saved Games, before 1.14 in the game folder" {
     mkdir -p "${d2}/bin/diablo2-vanilla"
     printf 'median_xl=false\n' >"${d2}/d2launcher.conf"
-    run launcher 'use_settings && saves'
+    run launcher 'read_settings "$conf" && saves'
     [ "$output" = "${d2}/wineprefix/drive_c/users/player/Saved Games/Diablo II" ]
     touch "${d2}/bin/diablo2-vanilla/D2Client.dll"
-    run launcher 'use_settings && saves'
+    run launcher 'read_settings "$conf" && saves'
     [ "$output" = "${d2}/bin/diablo2-vanilla/save" ]
 }
 
@@ -172,10 +180,10 @@ publish_release() {
     printf 'median_xl=false\n' >"${d2}/d2launcher.conf"
     fake_wine
     answer 0 "$zip"
-    run launcher 'use_settings && import_saves'
+    run launcher 'read_settings "$conf" && import_saves'
     [ "$status" -eq 0 ]
     [ "$(cat "${d2}/wineprefix/drive_c/users/player/Saved Games/Diablo II/hero.d2s")" = theirs ]
-    grep -q -- '--info --width=360 --text=Your saves are imported.$' "${STUB}/calls"
+    grep -q -- '--info --width=360 --text=Saves imported$' "${STUB}/calls"
     [ -z "$(ls "${d2}/backup")" ]
 }
 
@@ -191,7 +199,7 @@ publish_release() {
     answer 0 "${BATS_TEST_TMPDIR}/d2launcher-mxl-save-1.zip"
     run launcher import_saves
     [ "$status" -eq 0 ]
-    grep -q 'The saves could not be imported' "${STUB}/calls"
+    grep -q 'Import failed' "${STUB}/calls"
     [ ! -e "${saves}/other.d2s" ]
     grep -q '  launcher  zip: no space' "${d2}/logs/d2launcher.log"
 }
@@ -237,7 +245,7 @@ publish_release() {
     answer 0
     run launcher update_launcher
     [ "$status" -eq 0 ]
-    grep -q 'D2Launcher 9.9.9 could not be installed' "${STUB}/calls"
+    grep -q 'D2Launcher 9.9.9 installation failed' "${STUB}/calls"
     [ "$("${app}/d2launcher" --version)" = unknown ]
     run ls -A "$app"
     [ "${lines[*]}" = 'd2launcher d2launcher.desktop d2launcher.svg tweaks' ]
@@ -246,12 +254,12 @@ publish_release() {
 @test "a copy unpacked by hand hears of a newer release, without one of nothing" {
     run launcher notify_update
     [ "$status" -eq 0 ]
-    run grep -c 'is available' "${d2}/logs/d2launcher.log"
+    run grep -c 'available. Update in Settings.' "${d2}/logs/d2launcher.log"
     [ "$output" -eq 0 ]
     publish_release
     run launcher notify_update
     [ "$status" -eq 0 ]
-    grep -q 'D2Launcher 9.9.9 is available' "${d2}/logs/d2launcher.log"
+    grep -q 'D2Launcher 9.9.9 available. Update in Settings.' "${d2}/logs/d2launcher.log"
 }
 
 @test "a checkout is a pre-release of the patch after its last release tag" {

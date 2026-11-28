@@ -41,7 +41,7 @@ jobs:
       - run: make check
 
   # D2Launcher's Wine on Arch, Debian, Ubuntu, Fedora and openSUSE with what the
-  # project names for each, monthly, as they move under it.
+  # project names for each, and SteamOS's newest image, monthly, as they move under it.
   distros:
     name: Distros
     if: github.event_name == 'schedule'

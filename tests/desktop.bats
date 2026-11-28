@@ -8,6 +8,8 @@ setup() {
     setup_launcher
     export PATH="${PATH#"${BATS_TEST_DIRNAME}/stub:"}"
     export XDG_RUNTIME_DIR="${BATS_TEST_TMPDIR}/runtime"
+    # Without it GIO starts gvfsd, whose FUSE mount in the runtime folder outlives the test.
+    export GIO_USE_VFS=local
     mkdir -m 700 "$XDG_RUNTIME_DIR"
     dbus-run-session -- mutter --wayland --headless --no-x11 --virtual-monitor 800x600 --wayland-display=d2l \
         >"${BATS_TEST_TMPDIR}/mutter.log" 2>&1 3>&- &

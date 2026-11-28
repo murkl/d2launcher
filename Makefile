@@ -14,12 +14,14 @@ PACKAGES := shellcheck shfmt bats actionlint zizmor namcap desktop-file-utils jq
 VERSION ?= $(shell ./d2launcher --version)
 
 # The distributions docs/README.md names, and Arch. The digest pins each image.
+# SteamOS has no image of its own, Arch reads its newest manifest.
 DISTROS := \
 	arch=$(IMAGE) \
 	debian=debian:13@sha256:4c25275446ca371766b8b093c696782eabce06263fccacb8d5d813b3dc44b308 \
 	ubuntu=ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac \
 	fedora=fedora:43@sha256:a651ddf48ea28a06ed4e1e6519f51c9f47e7a5a138722ade87369b8fbb7e5b42 \
-	opensuse=opensuse/tumbleweed@sha256:7df48ea164732cdebac69081179bcbed85b0573247f14846993e0ee3938f0e9c
+	opensuse=opensuse/tumbleweed@sha256:7df48ea164732cdebac69081179bcbed85b0573247f14846993e0ee3938f0e9c \
+	steamos=$(IMAGE)
 
 # What make banner needs, in its container.
 BANNER_PACKAGES := chromium otf-cormorant xorg-server-xvfb imagemagick pngquant zenity adwaita-fonts librsvg jq

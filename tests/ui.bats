@@ -40,6 +40,18 @@ installed() {
     [ "${lines[*]}" = 'channel=beta launch_options=-ddraw' ]
 }
 
+@test "Configuration saved blank takes every setting at its default" {
+    mkdir -p "$game"
+    printf 'channel=beta\n' >"${d2}/d2launcher.conf"
+    answer 0 Settings
+    answer 0 Configuration
+    answer 0 '\n  \n'
+    run "${app}/d2launcher"
+    [ "$status" -eq 0 ]
+    run grep -Ev '^(#|$)' "${d2}/d2launcher.conf"
+    [ "${lines[*]}" = 'launch_options=-3dfx channel=public wine= prefix=~/.d2launcher/wineprefix median_xl=true d2stats=false keep=' ]
+}
+
 @test "Play starts the installed Median XL when its server is out of reach" {
     installed 2.14.6
     printf 'launch_options=-3dfx -ns\n' >"${d2}/d2launcher.conf"
@@ -58,7 +70,7 @@ installed() {
     answer 1
     run "${app}/d2launcher"
     [ "$status" -eq 0 ]
-    grep -q 'Median XL 1.1 is available.*--cancel-label=Play 1.0' "${STUB}/calls"
+    grep -q 'Update to Median XL 1.1?.*--cancel-label=Play 1.0' "${STUB}/calls"
     [ "$(cat "${game}/d2launcher-patch.version")" = 1.0 ]
     grep -q '^arg=Diablo II.exe$' "${STUB}/wine"
 }
@@ -75,12 +87,22 @@ installed() {
     grep -q '^arg=Diablo II.exe$' "${STUB}/wine"
 }
 
-@test "the help button opens the reference" {
+@test "the help button opens the reference at the section of its menu" {
     mkdir -p "$game"
+    answer 1 '?'
+    answer 0 Tweaks
     answer 1 '?'
     run "${app}/d2launcher"
     [ "$status" -eq 0 ]
-    wait_for 'docs/REFERENCE.md' "${STUB}/opened"
+    wait_for 'docs/REFERENCE.md#tweaks' "${STUB}/opened"
+    grep -qx '.*/docs/REFERENCE.md' "${STUB}/opened"
+}
+
+@test "each menu has its section in the reference" {
+    local title
+    while IFS= read -r title; do
+        grep -qx "## ${title}" "${BATS_TEST_DIRNAME}/../docs/REFERENCE.md"
+    done < <(sed -n "s/.*ui_menu \('[^']*'\|[A-Za-z]*\) .*/\1/p" "${BATS_TEST_DIRNAME}/../d2launcher" | tr -d "'" | grep -vx Menu)
 }
 
 @test "a copy unpacked by hand gets a menu entry pointing to it" {
@@ -97,7 +119,22 @@ installed() {
     run "${app}/d2launcher"
     exec 8>&-
     [ "$status" -eq 0 ]
-    wait_for '--notification --text=D2Launcher is running already.' "${STUB}/calls"
+    wait_for '--notification --text=D2Launcher already running.' "${STUB}/calls"
+}
+
+@test "what outlives the launcher leaves the lock free" {
+    installed 2.14.6
+    rm "${d2}/bin/wine/bin/wine"
+    # A wineserver of the game, still running after the launcher.
+    printf '#!/usr/bin/env bash\n"%s" "$@"\n[[ $1 != --version ]] || exit 0\nbash -c '\''read -rt 30 <> <(:)'\'' >/dev/null 2>&1 &\necho $! >>"${STUB}/servers"\n' \
+        "${BATS_TEST_DIRNAME}/stub/wine" >"${d2}/bin/wine/bin/wine"
+    chmod +x "${d2}/bin/wine/bin/wine"
+    answer 0 Play
+    run "${app}/d2launcher"
+    [ "$status" -eq 0 ]
+    run flock -n "${d2}/d2launcher.lock" true
+    xargs kill <"${STUB}/servers"
+    [ "$status" -eq 0 ]
 }
 
 @test "4.x data takes its new form at the first start" {
@@ -128,7 +165,7 @@ installed() {
     grep -q -- "--title= --icon=.* --list --width=450 --height=420 --text=<span font_family=\"monospace\" font=\"9\"><b><span foreground=\"#C8401A\">D2LAUNCHER | unknown</span>" "${STUB}/calls"
     grep -qx '<span alpha="76%">MEDIAN XL  | 2.14.6' "${STUB}/calls"
     grep -q '^WINE       | Proton 11.0-2</span></b></span>' "${STUB}/calls"
-    grep -q -- '--column=Menu --ok-label=Ok --cancel-label=Exit --extra-button=? Play Median XL Tweaks Settings$' "${STUB}/calls"
+    grep -q -- '--column=Menu --ok-label=Ok --cancel-label=Exit --extra-button=? Play Median XL Tweaks Backups Settings$' "${STUB}/calls"
 }
 
 @test "with d2stats on, Play starts D2Stats and then the game through sigma-loader" {
@@ -147,38 +184,39 @@ installed() {
 @test "Settings offers only what can run" {
     installed 2.14.6
     answer 0 Settings
-    answer 0 Tools
     answer 1
     answer 0 Backups
+    answer 1
+    answer 0 'Median XL'
     run "${app}/d2launcher"
-    grep -q -- '--column=Settings .* Configuration Tools Backups Update D2Launcher$' "${STUB}/calls"
-    grep -q -- '--column=Tools .* Wine Configuration Run Program Reinstall Wine$' "${STUB}/calls"
+    grep -q -- '--column=Settings .* Configuration Wine Configuration Run Program Reinstall Wine Update D2Launcher$' "${STUB}/calls"
     grep -q -- '--column=Backups .* Create Backup Import Saves$' "${STUB}/calls"
+    grep -q -- '--column=Median XL .* Check for Updates$' "${STUB}/calls"
     local saves="${d2}/wineprefix/drive_c/users/player/AppData/Roaming/MedianXL/save"
-    mkdir -p "${d2}/backup" "${app}/.git" "$saves"
-    touch "${game}/cnc-ddraw config.exe" "${d2}/backup/diablo2.tar" "${saves}/hero.d2s"
-    printf 'd2stats=true\n' >"${d2}/d2launcher.conf"
+    mkdir -p "${d2}/backup" "${d2}/patches" "${app}/.git" "$saves"
+    touch "${game}/cnc-ddraw config.exe" "${d2}/backup/diablo2.tar" "${saves}/hero.d2s" "${d2}/patches/2.14.6.sha1"
+    printf 'd2stats=true\nwine=wine\n' >"${d2}/d2launcher.conf"
     : >"${STUB}/calls"
     answer 0 Settings
-    answer 0 Tools
     answer 1
     answer 0 Backups
+    answer 1
+    answer 0 'Median XL'
     run "${app}/d2launcher"
-    grep -q -- '--column=Settings .* Configuration Tools Backups Update D2Stats$' "${STUB}/calls"
-    grep -q -- '--column=Tools .* Wine Configuration cnc-ddraw Settings Run Program Reinstall Wine$' "${STUB}/calls"
+    grep -q -- '--column=Settings .* Configuration Wine Configuration cnc-ddraw Settings Run Program Update D2Stats$' "${STUB}/calls"
     grep -q -- '--column=Backups .* Create Backup Restore Backup Export Saves Import Saves$' "${STUB}/calls"
+    grep -q -- '--column=Median XL .* Check for Updates Choose Version$' "${STUB}/calls"
 }
 
 @test "a submenu stays open after an action, Back goes up a level" {
     installed 2.14.6
     answer 0 Settings
-    answer 0 Tools
     answer 0 'Wine Configuration'
     run "${app}/d2launcher"
     [ "$status" -eq 0 ]
     grep -qx 'arg=winecfg' "${STUB}/wine"
     run grep -o -- '--column=[A-Za-z]*' "${STUB}/calls"
-    [ "${lines[*]}" = '--column=Menu --column=Settings --column=Tools --column=Tools --column=Settings --column=Menu' ]
+    [ "${lines[*]}" = '--column=Menu --column=Settings --column=Settings --column=Menu' ]
 }
 
 @test "a dialog that goes away stops only a job you may cancel" {
@@ -232,7 +270,7 @@ installed() {
     answer 0 Play
     run "${app}/d2launcher"
     [ "$status" -eq 0 ]
-    grep -q -- '--column=Menu --ok-label=Ok --cancel-label=Exit --extra-button=? Play Tweaks Settings$' "${STUB}/calls"
+    grep -q -- '--column=Menu --ok-label=Ok --cancel-label=Exit --extra-button=? Play Tweaks Backups Settings$' "${STUB}/calls"
     grep -qx '<span alpha="76%">MEDIAN XL  | off' "${STUB}/calls"
     [ "$(cat "${vanilla}/glide3x.dll")" = glide ]
     [ ! -e "${vanilla}/LICENSE.md" ]
@@ -274,4 +312,47 @@ installed() {
     run launcher choose_version
     [ "$status" -eq 0 ]
     grep -q -- '--ok-label=Install --cancel-label=Back TRUE 1.1  FALSE 1.0 $' "${STUB}/calls"
+}
+
+@test "Cancel stops a tweak without an error" {
+    mkdir -p "$game" "${d2}/tweaks"
+    printf '#!/usr/bin/env bash\n# Waits.\nread -rt 2 <> <(:)\n' | tee "${d2}/tweaks/d2gl.sh" >"${d2}/tweaks/slow.sh"
+    replace_program zenity "[[ \$* != *--progress* ]] || exit 1
+exec '${BATS_TEST_DIRNAME}/stub/zenity' \"\$@\""
+    run launcher ready_glide
+    [ "$status" -eq 1 ]
+    answer 0 slow
+    answer 0
+    run launcher tweaks_menu
+    [ "$status" -eq 0 ]
+    run grep -c -- '--error\|--info' "${STUB}/calls"
+    [ "$output" -eq 0 ]
+}
+
+@test "Cancel stops a job without an error" {
+    replace_program zenity 'printf "%s\n" "$*" >>"${STUB}/calls"; exit 1'
+    run launcher "step Work 'Work failed.' bash -c 'read -rt 2 <> <(:)'"
+    [ "$status" -eq 130 ]
+    run grep -c -- '--error' "${STUB}/calls"
+    [ "$output" -eq 0 ]
+}
+
+@test "a game that does not start shows an error, and the launcher stays" {
+    mkdir -p "$game"
+    run launcher 'wine=false && launch "Diablo II.exe"'
+    [ "$status" -eq 1 ]
+    grep -q -- '--error --width=360 --text=Diablo II did not start' "${STUB}/calls"
+}
+
+@test "Play starts the installed Median XL when the new one fails to download" {
+    installed 1.0
+    publish_mxl 1.1 a.mpq=alpha
+    rm "${STUB}/web/$(printf '%s' https://get.example/1.1/a.mpq | sha1sum | cut -c1-40)"
+    answer 0 Play
+    answer 0
+    run "${app}/d2launcher"
+    [ "$status" -eq 0 ]
+    grep -q 'Median XL 1.1 download failed' "${STUB}/calls"
+    [ "$(cat "${game}/d2launcher-patch.version")" = 1.0 ]
+    grep -q '^arg=Diablo II.exe$' "${STUB}/wine"
 }
