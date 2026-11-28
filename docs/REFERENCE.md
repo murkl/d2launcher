@@ -71,8 +71,10 @@ D2Launcher keeps Wine apart from the system:
 
 ## Diablo II Alone
 
-With `median_xl=false`, **Play** starts Diablo II without Median XL, from `~/.d2launcher/bin/diablo2-vanilla`. Its first start copies the chosen folder. The Median XL folder stays, so the setting switches back and forth.
+With `median_xl=false`, **Play** takes Median XL out of the game folder and starts Diablo II alone. The files of Diablo II come back from the store. With `median_xl=true`, the stored Median XL version comes back, so the setting switches back and forth, offline too.
 
+- Files of yours that Median XL brought go into `~/.d2launcher/backup/median-xl-<date>` first, the ones `keep` names stay
+- A game folder copied before the store kept Diablo II asks for the Diablo II folder once
 - D2GL comes along for `-3dfx`, the default
 - The saves lie in the prefix under `Saved Games/Diablo II`, before 1.14 in the game folder
 - D2Stats and the Median XL menu stay off
@@ -100,12 +102,15 @@ A custom tweak is `~/.d2launcher/tweaks/<name>.sh`, its second line a comment th
 | `D2_CACHE` | A folder for downloads that stays between runs |
 | `WINEPREFIX` | Wine prefix of the game |
 
-## Backups
+## Repair
 
-- The first start backs up the game folder. **Backups › Create Backup** does it again
-- **Backups › Restore Backup** puts the backup in place of the game folder, the saves stay
-- **Backups › Export Saves** packs the saves into a zip
-- **Backups › Import Saves** unpacks one, after it backed up the current saves into `~/.d2launcher/backup`
+- The store holds Diablo II as copied. A missing game folder comes back from there
+- **Settings › Repair Game** rebuilds the game folder from the store, with Median XL when it is on. Saves and files in `keep` stay, other changed files go into `~/.d2launcher/backup/repair-<date>`
+
+## Saves
+
+- **Saves › Export** packs the saves into a zip
+- **Saves › Import** unpacks one, after it backed up the current saves into `~/.d2launcher/backup`
 
 ## Log
 
@@ -133,14 +138,13 @@ Wine leaves out its fixme lines, `WINEDEBUG` in `launch_options` sets what it wr
 | --- | --- |
 | `~/.d2launcher/d2launcher.conf` | The settings |
 | `~/.d2launcher/logs` | The logs of the last five starts |
-| `~/.d2launcher/bin/diablo2` | The game with Median XL |
-| `~/.d2launcher/bin/diablo2-vanilla` | The game alone, with `median_xl=false` |
+| `~/.d2launcher/bin/diablo2` | The game, with Median XL as `median_xl` sets it |
 | `~/.d2launcher/bin/wine` | The bundled Wine |
 | `~/.d2launcher/bin/d2-stats` | D2Stats |
-| `~/.d2launcher/patches` | The stored Median XL versions, each file once |
+| `~/.d2launcher/patches` | Diablo II and the stored Median XL versions, each file once |
 | `~/.d2launcher/tweaks` | Custom tweaks |
 | `~/.d2launcher/wineprefix` | The Wine prefix with the saves |
-| `~/.d2launcher/backup` | A backup of each game folder, the saves before an import or a new Wine, and the files Replace overwrites |
+| `~/.d2launcher/backup` | The saves before an import or a new Wine, and the files Replace, Repair or `median_xl=false` set aside |
 | `~/.cache/d2launcher` | The downloads of the tweaks |
 
 **Note:** _Copied to another computer, `~/.d2launcher` plays there as before._

@@ -83,7 +83,7 @@ installed_tag() { printf 2.14.6; }
 wine="${out}/wine"
 printf '#!/bin/sh\necho %q\n' "$WINE_VERSION" >"$wine"
 chmod +x "$wine"
-shot menu ui_menu Menu Exit Play 'Median XL' Tweaks Backups Settings
+shot menu ui_menu Menu Exit Play 'Median XL' Tweaks Saves Settings
 shot update ui_ask 'Update to Median XL 2.14.7?' --ok-label=Update --cancel-label='Play 2.14.6'
 
 # Metamorphous where fontconfig looks for chromium alone, then every face the banner

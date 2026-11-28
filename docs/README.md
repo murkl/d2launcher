@@ -27,7 +27,8 @@
 - Sharp graphics from the first start
 - D2Stats with one setting
 - Tweaks for D2GL and cnc-ddraw
-- Backups of the game and the saves
+- Repair of the game folder
+- Export and import of the saves
 - Bundled Wine, no 32-bit libraries
 - Runs on any distribution and the Steam Deck
 

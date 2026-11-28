@@ -48,43 +48,44 @@ publish_release() {
     [ "$(cat "${d2}/bin/d2-stats/NotifierRules/a.rule")" = rule ]
 }
 
-@test "a restore replaces the game folder, each time" {
+@test "a repair brings back Diablo II and Median XL, keeps saves and kept files, and backs up the rest" {
     mkdir -p "$game"
-    printf 'saved' >"${game}/Game.exe"
-    launcher backup_game
+    printf 'd2' >"${game}/Game.exe"
+    printf 'd2' >"${game}/d2data.mpq"
+    launcher 'store_base "$game"'
+    publish_mxl 1.0 Game.exe=mxl
+    launcher 'fetch_manifest && store_version 1.0 && install_version 1.0'
+    mkdir -p "${game}/save" "${game}/Shaders"
+    printf 'hero' >"${game}/save/hero.d2s"
     printf 'broken' >"${game}/Game.exe"
-    launcher restore_game
-    launcher restore_game
-    [ "$(cat "${game}/Game.exe")" = saved ]
+    printf 'mine' >"${game}/k.ini"
+    printf 'mine' >"${game}/Shaders/x.slang"
+    rm "${game}/d2data.mpq"
+    run launcher 'keep=(K.INI) && repair_folder'
+    [ "$status" -eq 0 ]
+    [ "$(cat "${game}/Game.exe")" = mxl ]
+    [ "$(cat "${game}/d2data.mpq")" = d2 ]
+    [ "$(cat "${game}/d2launcher-patch.version")" = 1.0 ]
+    [ "$(cat "${game}/save/hero.d2s")" = hero ]
+    [ "$(cat "${game}/k.ini")" = mine ]
+    [ ! -e "${game}/Shaders" ]
+    [ "$(cat "${d2}"/backup/repair-*/Game.exe)" = broken ]
+    [ "$(cat "${d2}"/backup/repair-*/Shaders/x.slang)" = mine ]
     run ls "${d2}/bin"
     [ "$output" = diablo2 ]
 }
 
-@test "a restore keeps the saves in the game folder" {
-    mkdir -p "${game}/save"
-    launcher backup_game
-    printf 'hero' >"${game}/save/hero.d2s"
-    launcher restore_game
-    [ "$(cat "${game}/save/hero.d2s")" = hero ]
-}
-
-@test "a restore from a broken backup keeps the game folder" {
-    mkdir -p "$game" "${d2}/backup"
+@test "a repair that fails its read back keeps the game folder" {
+    mkdir -p "$game"
+    printf 'd2' >"${game}/Game.exe"
+    launcher 'store_base "$game"'
     printf 'mine' >"${game}/Game.exe"
-    printf 'no tar' >"${d2}/backup/diablo2.tar"
+    printf 'rotten' >"${d2}/patches/files/$(printf d2 | sha1sum | cut -c1-40)"
     answer 0
-    run launcher restore_backup
+    run launcher repair_game
     [ "$status" -eq 0 ]
-    grep -q 'Restore failed' "${STUB}/calls"
+    grep -q 'Repair failed' "${STUB}/calls"
     [ "$(cat "${game}/Game.exe")" = mine ]
-}
-
-@test "a backup that fails keeps the one before" {
-    mkdir -p "${d2}/backup"
-    printf 'old' >"${d2}/backup/diablo2.tar"
-    run launcher 'ui_progress Backup backup_game || echo failed'
-    [ "$output" = failed ]
-    [ "$(cat "${d2}/backup/diablo2.tar")" = old ]
 }
 
 @test "a folder without Diablo II.exe, or without the space for the rest, is refused before a copy" {
@@ -113,13 +114,13 @@ publish_release() {
 }
 
 @test "Diablo II alone keeps its saves in Saved Games, before 1.14 in the game folder" {
-    mkdir -p "${d2}/bin/diablo2-vanilla"
+    mkdir -p "$game"
     printf 'median_xl=false\n' >"${d2}/d2launcher.conf"
     run launcher 'read_settings "$conf" && saves'
     [ "$output" = "${d2}/wineprefix/drive_c/users/player/Saved Games/Diablo II" ]
-    touch "${d2}/bin/diablo2-vanilla/D2Client.dll"
+    touch "${game}/D2Client.dll"
     run launcher 'read_settings "$conf" && saves'
-    [ "$output" = "${d2}/bin/diablo2-vanilla/save" ]
+    [ "$output" = "${game}/save" ]
 }
 
 @test "D2GL gets start values where it has no settings, and yours stay" {

@@ -46,6 +46,7 @@ places() {
     wine_home="${home}/bin/wine"
     stats="${home}/bin/d2-stats"
     patches="${home}/patches"
+    base_list="${patches}/diablo2.list"
     user_tweaks="${home}/tweaks"
     backups="${home}/backup"
     cache="${XDG_CACHE_HOME:-${HOME}/.cache}/d2launcher"
@@ -81,7 +82,7 @@ wine=
 # Wine prefix of the game.
 prefix=~/.d2launcher/wineprefix
 
-# Median XL on top of Diablo II. With false, Play starts plain Diablo II from a separate folder.
+# Median XL on top of Diablo II. With false, Play takes it out of the game folder and starts plain Diablo II.
 median_xl=true
 
 # D2Stats beside Median XL. With true, Play starts D2Stats, then the game through sigma-loader.
@@ -173,9 +174,8 @@ read_settings() {
         return 1
     fi
     declare -g launch_options="$launch_options" channel="$channel" wine="$wine" prefix="$prefix" \
-        median_xl="$median_xl" d2stats="$d2stats" game="${game%-vanilla}"
+        median_xl="$median_xl" d2stats="$d2stats"
     declare -ga keep=("${keep[@]}")
-    [[ $median_xl == true ]] || game+='-vanilla'
 }
 
 # The program launch options run the game with: the first word in front of
@@ -558,9 +558,25 @@ reinstall_wine() {
 # --- The game
 
 # Everything a game needs, set up where it is missing: the game folder, Wine,
-# Median XL when it is on, and D2GL for -3dfx with its start values.
+# Median XL on or off as median_xl says, and D2GL for -3dfx with its start values.
 ready() {
-    ready_game && ready_wine && { [[ $median_xl == false ]] || newest_mxl true; } && ready_glide && seed_d2gl
+    ready_game && ready_wine && ready_mxl && ready_glide && seed_d2gl
+}
+
+# With median_xl on, the version in the store comes in first, so Play works
+# offline, then the newest. Off, Median XL comes out of the game folder.
+ready_mxl() {
+    local tags=()
+    if [[ $median_xl == false ]]; then
+        [[ -f ${game}/d2launcher-patch.sha1 ]] || return 0
+        ready_base || return 1
+        step --no-cancel 'Removing Median XL' 'Median XL removal failed' remove_version || return 1
+        notify 'Median XL removed'
+        return 0
+    fi
+    mapfile -t tags < <(versions)
+    [[ -n $(installed_tag) || ${#tags[@]} -eq 0 ]] || apply_version "${tags[0]}" || return 1
+    newest_mxl true
 }
 
 # The game, once it is ready. With d2stats on, D2Stats starts first and the game
@@ -602,21 +618,40 @@ launch() {
     fi
 }
 
-# The game folder. A first start restores the backup or copies an installation.
+# The game folder. A first start builds it from Diablo II in the store or copies
+# an installation.
 ready_game() {
     [[ ! -d $game ]] || return 0
-    if [[ -f $(game_backup) ]] &&
-        ui_ask 'Restore the Diablo II backup?' --ok-label=Restore --cancel-label='Choose a Folder'; then
-        step --no-cancel 'Restoring Diablo II' 'Restore failed' restore_game
+    if [[ -f $base_list ]] &&
+        ui_ask 'Restore Diablo II?' --ok-label=Restore --cancel-label='Choose a Folder'; then
+        step --no-cancel 'Restoring Diablo II' 'Restore failed' restore_base
         return
     fi
     setup_game
 }
 
-# Opens on an installation it finds. What the copy, its backup, Wine and Median
-# XL need is checked before anything is written.
+# The copy and Diablo II in the store take the folder twice, Wine with its
+# prefix and Median XL with its store about 3 GiB.
 setup_game() {
-    local from found missing need free
+    local from
+    choose_game 2 $((3 * 1024 ** 3)) || return 1
+    step 'Copying Diablo II' 'Diablo II copy failed' copy_game "$from" || return 1
+    notify 'Diablo II set up'
+}
+
+# Diablo II in the store for a game folder copied before the store kept it.
+ready_base() {
+    local from
+    [[ ! -f $base_list ]] || return 0
+    choose_game 1 0 || return 1
+    step 'Copying Diablo II' 'Diablo II copy failed' store_base "$from"
+}
+
+# Sets from of the caller to an installation, opened on one it finds. The space
+# for the given number of copies and the bytes beyond is checked before anything
+# is written.
+choose_game() {
+    local copies="$1" extra="$2" found missing need free
     ui_info 'Choose the Diablo II folder with Lord of Destruction. D2Launcher copies it.'
     found="$(find_game)"
     from="$(ui --file-selection --directory ${found:+"--filename=${found}/"})" || return 1
@@ -634,18 +669,13 @@ setup_game() {
         --ok-label='Use Anyway' --cancel-label=Back --default-cancel; then
         return 1
     fi
-    # The copy and its backup take the folder twice, Wine with its prefix and
-    # Median XL with its store about 3 GiB.
     need="$(du -sb "$from" | cut -f1)"
-    need=$((need * 2 + 3 * 1024 ** 3))
+    need=$((need * copies + extra))
     free="$(df --output=avail -B1 "$home" | tail -n 1)"
     if ((free < need)); then
         ui_error "Not enough disk space\n\n$(numfmt --to=iec-i "$need")B required in $(esc "$home"), $(numfmt --to=iec-i "$free")B available."
         return 1
     fi
-    step 'Copying Diablo II' 'Diablo II copy failed' copy_game "$from" || return 1
-    step 'Backing up Diablo II' 'Backup failed' backup_game || true
-    notify 'Diablo II set up'
 }
 
 # A folder that holds Diablo II where Wine, Lutris, Bottles as a package or a
@@ -674,13 +704,41 @@ missing_mpqs() {
 }
 
 copy_game() {
-    local files
     rm -rf "${game}.part"
     mkdir -p "${game%/*}"
     cp -r --reflink=auto "$1" "${game}.part"
-    files="$(find "${game}.part" -mindepth 1 -maxdepth 1 ! -type d -printf '%f\n')"
-    printf '%s\n' "$files" >"${game}.part/d2launcher-game.list"
+    store_base "${game}.part"
     mv "${game}.part" "$game"
+}
+
+# Diablo II's own files into the store, each once, and their list as the base
+# Median XL goes on and comes off. A name SUM_LINE refuses stays out.
+store_base() {
+    local sums sum name
+    mkdir -p "${patches}/files"
+    sums="$(cd "$1" && find . -maxdepth 1 -type f -printf '%P\0' | sort -z | xargs -0 -r sha1sum)"
+    while IFS= read -r name; do
+        [[ -z $name ]] || log "Diablo II: ${name:42} stays out of the store, its name is no plain file name"
+    done < <(grep -vE "$SUM_LINE" <<<"$sums" || true)
+    grep -E "$SUM_LINE" <<<"$sums" >"${base_list}.part" || true
+    while read -r sum name; do
+        [[ ! -f ${patches}/files/${sum} ]] || continue
+        cp --reflink=auto "${1}/${name}" "${patches}/files/${sum}.part"
+        mv -f "${patches}/files/${sum}.part" "${patches}/files/${sum}"
+    done <"${base_list}.part"
+    mv -f "${base_list}.part" "$base_list"
+}
+
+# The game folder as Diablo II from the store, read back before it takes its place.
+restore_base() {
+    local part="${game}.part" sum name
+    rm -rf "$part"
+    mkdir -p "$part"
+    while read -r sum name; do
+        cp --reflink=auto "${patches}/files/${sum}" "${part}/${name}"
+    done <"$base_list"
+    (cd "$part" && LC_ALL=C sha1sum -c --quiet "$base_list")
+    mv "$part" "$game"
 }
 
 # D2GL for -3dfx where the game folder lacks a Glide wrapper. Median XL brings
@@ -840,8 +898,8 @@ differing() {
 }
 
 # The files of a version the game holds with other content that are yours: changed
-# since the last update, or added by you or a tweak. Diablo II's own files, as its
-# backup holds them, and the ones keep names are left out. A first install has none.
+# since the last update, or added by you or a tweak. Diablo II's own files, as the
+# store holds them, and the ones keep names are left out. A first install has none.
 own_files() {
     local list="${patches}/$1.sha1" last="${game}/d2launcher-patch.sha1" name
     local -A from_last=() changed=() base=()
@@ -860,10 +918,14 @@ own_files() {
     done < <(differing "$list")
 }
 
-# The files of the game folder as the copy of Diablo II had them. A backup
-# holds what a tweak added since, so the copy lists them.
+# The files of Diablo II as it was copied. A game folder copied up to 5.1
+# without one in the store has their names in d2launcher-game.list.
 game_files() {
-    [[ ! -f ${game}/d2launcher-game.list ]] || cat "${game}/d2launcher-game.list"
+    if [[ -f $base_list ]]; then
+        cut -c43- "$base_list"
+    elif [[ -f ${game}/d2launcher-game.list ]]; then
+        cat "${game}/d2launcher-game.list"
+    fi
 }
 
 # Wine finds a file in any case.
@@ -922,6 +984,35 @@ install_version() {
     mv -f d2launcher-patch.version.part d2launcher-patch.version
 }
 
+# Takes Median XL out of the game. Each file it brought goes, or is Diablo II's
+# again where it replaced one. One you changed goes into a backup first, one
+# that keep names stays.
+remove_version() {
+    local last="${game}/d2launcher-patch.sha1" sum name backup
+    local -A changed=() original=()
+    while IFS= read -r name; do changed[$name]=1; done < <(differing "$last")
+    while read -r sum name; do original[$name]=$sum; done <"$base_list"
+    backup="${backups}/median-xl-$(date +%Y%m%d-%H%M%S)"
+    : >"${run}/read-back"
+    cd "$game"
+    while read -r sum name; do
+        ! kept "$name" || continue
+        if [[ -n ${changed[$name]:-} && -f $name && "$(sha1 "$name")" != "${original[$name]:-}" ]]; then
+            mkdir -p "$backup"
+            cp -a -- "$name" "${backup}/"
+        fi
+        if [[ -n ${original[$name]:-} ]]; then
+            cp --reflink=auto "${patches}/files/${original[$name]}" "${name}.part"
+            mv -f "${name}.part" "$name"
+            printf '%s  %s\n' "${original[$name]}" "$name" >>"${run}/read-back"
+        else
+            rm -f -- "$name"
+        fi
+    done <"$last"
+    [[ ! -s ${run}/read-back ]] || LC_ALL=C sha1sum -c --quiet "${run}/read-back"
+    rm -f d2launcher-patch.version d2launcher-patch.sha1
+}
+
 # The versions in the store, newest first.
 versions() {
     local list
@@ -943,7 +1034,10 @@ prune_store() {
     while IFS= read -r name; do
         rm -f "${patches}/files/${name}"
     done < <(comm -23 <(find "${patches}/files" -type f -printf '%f\n' | sort) \
-        <(cat "${patches}"/*.sha1 /dev/null | cut -c1-40 | sort -u))
+        <({
+            cat "${patches}"/*.sha1 /dev/null
+            [[ ! -f $base_list ]] || cat "$base_list"
+        } | cut -c1-40 | sort -u))
 }
 
 choose_version() {
@@ -1069,47 +1163,52 @@ tweak_job() {
         tee "$2/tweak.log" | log_stream tweak
 }
 
-# --- Backups and savegames
+# --- Repair and saves
 
-# The backup of the game folder, named after it.
-game_backup() {
-    printf '%s/%s.tar' "$backups" "${game##*/}"
+repair_game() {
+    ready_base || return 0
+    ui_ask "Repair the game folder?\n\nDiablo II and Median XL come back from the store. Changed files move to $(esc "$backups"). Saves and files in keep stay." \
+        --ok-label=Repair --cancel-label=Cancel --default-cancel || return 0
+    step --no-cancel 'Repairing Diablo II' 'Repair failed' repair_folder || return 0
+    notify 'Diablo II repaired'
 }
 
-backup_game() {
-    mkdir -p "$backups"
-    tar -cf "$(game_backup).part" -C "${game%/*}" "${game##*/}"
-    mv -f "$(game_backup).part" "$(game_backup)"
-}
-
-# The backup in a folder of its own first, then in place of the game. The saves
-# Diablo II before 1.14 keeps in the game folder stay.
-restore_game() {
-    local into="${game%/*}/restore"
-    rm -rf "$into" "${game}.old"
-    mkdir -p "$into"
-    tar -xf "$(game_backup)" -C "$into"
-    [[ ! -d $game ]] || mv "$game" "${game}.old"
-    mv "${into}/${game##*/}" "$game"
-    if [[ -d ${game}.old/save ]]; then
-        rm -rf "${game}/save"
-        mv "${game}.old/save" "${game}/save"
+# The game folder as Diablo II from the store, with the installed Median XL when
+# it is on, built and read back beside the old one. Saves before 1.14 and the
+# files keep names come along, any other file that differs goes into a backup.
+# A repair cut off between the two moves finds the old folder in .old.
+repair_folder() {
+    local part="${game}.part" old="${game}.old" list="${run}/repair.sha1" tag mxl='' sum name backup
+    local -A sums=()
+    [[ -d $game || ! -d $old ]] || mv "$old" "$game"
+    tag="$(installed_tag)"
+    [[ $median_xl == false || -z $tag || ! -f ${patches}/${tag}.sha1 ]] || mxl="${patches}/${tag}.sha1"
+    rm -rf "$part" "$old"
+    mkdir -p "$part"
+    while read -r sum name; do sums[$name]=$sum; done < <(cat "$base_list" ${mxl:+"$mxl"})
+    for name in "${!sums[@]}"; do
+        cp --reflink=auto "${patches}/files/${sums[$name]}" "${part}/${name}"
+        printf '%s  %s\n' "${sums[$name]}" "$name"
+    done >"$list"
+    (cd "$part" && LC_ALL=C sha1sum -c --quiet "$list")
+    if [[ -n $mxl ]]; then
+        cp "$mxl" "${part}/d2launcher-patch.sha1"
+        printf '%s\n' "$tag" >"${part}/d2launcher-patch.version"
     fi
-    rm -rf "${game}.old" "$into"
-}
-
-create_backup() {
-    step 'Backing up Diablo II' 'Backup failed' backup_game || return 0
-    notify 'Diablo II backed up'
-}
-
-restore_backup() {
-    local when
-    when="$(date -r "$(game_backup)" '+%F %R')"
-    ui_ask "Restore the backup of ${when}?\n\nIt replaces the Diablo II folder. Saves stay unchanged. Later changes are lost." \
-        --ok-label=Restore --cancel-label=Cancel --default-cancel || return 0
-    step --no-cancel 'Restoring Diablo II' 'Restore failed' restore_game || return 0
-    notify 'Diablo II restored'
+    [[ ! -d ${game}/save ]] || cp -a "${game}/save" "${part}/save"
+    for name in "$game"/*; do
+        [[ ! -f $name ]] || ! kept "${name##*/}" || cp -a "$name" "${part}/"
+    done
+    mv "$game" "$old"
+    mv "$part" "$game"
+    backup="${backups}/repair-$(date +%Y%m%d-%H%M%S)"
+    while IFS= read -r -d '' name; do
+        [[ $name != save/* ]] || continue
+        ! cmp -s "${old}/${name}" "${game}/${name}" || continue
+        mkdir -p "$(dirname "${backup}/${name}")"
+        cp -a "${old}/${name}" "${backup}/${name}"
+    done < <(cd "$old" && find . -type f -printf '%P\0')
+    rm -rf "$old"
 }
 
 # The savegames as a zip: for an export, and in the backup folder before
@@ -1291,13 +1390,13 @@ main_menu() {
     while true; do
         items=(Play)
         [[ $median_xl == false ]] || items+=('Median XL')
-        items+=(Tweaks Backups Settings)
+        items+=(Tweaks Saves Settings)
         choice="$(ui_menu Menu Exit "${items[@]}")"
         case $choice in
         Play) start_game ;;
         'Median XL') mxl_menu ;;
         Tweaks) tweaks_menu ;;
-        Backups) backups_menu ;;
+        Saves) saves_menu ;;
         Settings) settings_menu ;;
         *) return 0 ;;
         esac
@@ -1328,6 +1427,7 @@ settings_menu() {
         items=(Configuration 'Wine Configuration')
         [[ ! -f "${game}/cnc-ddraw config.exe" ]] || items+=('cnc-ddraw Settings')
         items+=('Run Program')
+        [[ ! -d $game ]] || items+=('Repair Game')
         [[ $wine != "${wine_home}/bin/wine" ]] || items+=('Reinstall Wine')
         ! portable || items+=('Update D2Launcher')
         [[ $d2stats != true ]] || items+=('Update D2Stats')
@@ -1337,6 +1437,7 @@ settings_menu() {
         'Wine Configuration') ready_wine && run_wine winecfg || true ;;
         'cnc-ddraw Settings') ready_wine && (cd "$game" && run_wine 'cnc-ddraw config.exe') || true ;;
         'Run Program') run_program ;;
+        'Repair Game') repair_game ;;
         'Reinstall Wine') reinstall_wine ;;
         'Update D2Launcher') update_launcher ;;
         'Update D2Stats') update_d2stats ;;
@@ -1345,22 +1446,17 @@ settings_menu() {
     done
 }
 
-# Create Backup with a game folder, Restore Backup with a backup, Export Saves
-# with saves.
-backups_menu() {
+# Export with saves.
+saves_menu() {
     local choice items
     while true; do
         items=()
-        [[ ! -d $game ]] || items+=('Create Backup')
-        [[ ! -f $(game_backup) ]] || items+=('Restore Backup')
-        ! has_saves || items+=('Export Saves')
-        items+=('Import Saves')
-        choice="$(ui_menu Backups Back "${items[@]}")"
+        ! has_saves || items+=(Export)
+        items+=(Import)
+        choice="$(ui_menu Saves Back "${items[@]}")"
         case $choice in
-        'Create Backup') create_backup ;;
-        'Restore Backup') restore_backup ;;
-        'Export Saves') export_saves ;;
-        'Import Saves') import_saves ;;
+        Export) export_saves ;;
+        Import) import_saves ;;
         *) return 0 ;;
         esac
     done
@@ -1376,20 +1472,50 @@ migrate() {
     migrate_settings
     migrate_tweaks
     migrate_patches
-    migrate_game_list
+    migrate_vanilla
 }
 
-# 5.1 read the files of Diablo II from the backup of the game folder. Its own
-# copy has no list, so it takes it from there once.
-migrate_game_list() {
-    local list="${game}/d2launcher-game.list" files
-    [[ -d $game && ! -f $list && -f $(game_backup) ]] || return 0
-    if ! files="$(tar -tf "$(game_backup)" 2>/dev/null | sed -n "s|^${game##*/}/\([^/]\{1,\}\)\$|\1|p")"; then
-        log "Backup $(game_backup) unreadable, the files of Diablo II stay unknown"
-        return 0
+# Up to 5.1 Diablo II alone had a folder of its own, and a backup of each game
+# folder held the files of Diablo II. They go into the store from a backup
+# without Median XL, D2Sigma.dll as in tweaks/d2gl.sh. The second folder goes
+# after a question, its saves before 1.14 into the one that stays.
+migrate_vanilla() {
+    local vanilla="${game}-vanilla" tar="${backups}/diablo2-vanilla.tar" own="${backups}/diablo2.tar" from work
+    if [[ -d $vanilla && ! -d $game ]]; then
+        mv "$vanilla" "$game"
+        [[ ! -f $tar || -f $own ]] || mv "$tar" "$own"
     fi
-    printf '%s\n' "$files" >"${list}.part"
-    mv -f "${list}.part" "$list"
+    for from in "$own" "$tar"; do
+        [[ ! -f $base_list && -f $from ]] || continue
+        if ! tar -tf "$from" 2>/dev/null | grep -E '/(D2Sigma\.dll|d2launcher-patch\.version)$' >/dev/null &&
+            step --no-cancel 'Moving Diablo II into the store' 'Diablo II migration failed' store_tar "$from"; then
+            rm -f "$from"
+        fi
+    done
+    [[ ! -f $base_list ]] || rm -f "${game}/d2launcher-game.list"
+    [[ -d $vanilla || -f $tar ]] || return 0
+    ui_ask "Delete the separate Diablo II folder?\n\n$(esc "$vanilla") and its backup are deleted. Saves move to the shared folder." \
+        --ok-label=Delete --cancel-label=Later --default-cancel || return 0
+    if [[ -d ${vanilla}/save ]]; then
+        if [[ -d ${game}/save ]]; then
+            work="${backups}/diablo2-vanilla-save-$(date +%Y%m%d-%H%M%S)"
+            mv "${vanilla}/save" "$work"
+            log "Saves of ${vanilla} moved to ${work}"
+        else
+            mv "${vanilla}/save" "${game}/save"
+        fi
+    fi
+    rm -rf "$vanilla" "$tar"
+}
+
+store_tar() {
+    local work
+    rm -rf "${patches}"/tmp.*
+    mkdir -p "$patches"
+    work="$(mktemp -d -p "$patches")"
+    tar -xf "$1" -C "$work"
+    store_base "${work}/$(tar -tf "$1" | sed -n '1{s|/.*||;p}')"
+    rm -rf "$work"
 }
 
 # Before 4.0 the data lay beside the script, and 4.x copies kept res/ there.

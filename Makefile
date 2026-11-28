@@ -80,11 +80,12 @@ run:
 		XDG_DATA_HOME="$(CURDIR)/target/home/.local/share" ./d2launcher
 
 # docs/banner.png out of the launcher's windows, in a throwaway Arch. VERSION is
-# what they show, so the next release can be pictured before it exists.
+# what they show, so the next release can be pictured before it exists. What it
+# writes belongs to the owner of the checkout, with Docker rootless or not.
 banner:
 	docker run --rm -v "$(CURDIR):/repo" -w /repo $(IMAGE) bash -c \
 		'pacman -Syu --noconfirm --needed $(BANNER_PACKAGES) >/dev/null && docs/banner.sh "$(VERSION)"; \
-		status=$$?; chown -R $(shell id -u):$(shell id -g) target docs/banner.png; exit $$status'
+		status=$$?; chown -R --reference=/repo target docs/banner.png; exit $$status'
 
 packages:
 	@echo $(PACKAGES)
