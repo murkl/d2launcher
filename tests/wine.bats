@@ -54,7 +54,7 @@ publish_wine() {
     touch "${d2}/wineprefix/system.reg"
     printf 'median_xl=false\n' >"${d2}/d2launcher.conf"
     publish_wine
-    STUB_WINE_VERSION=wine-old run launcher 'use_settings && ready_wine'
+    STUB_WINE_VERSION=wine-old run launcher 'read_settings "$conf" && ready_wine'
     [ "$status" -eq 0 ]
     grep -qx 'arg=--update' "${STUB}/wine"
     [ -z "$(ls "${d2}/backup")" ]
@@ -67,7 +67,7 @@ publish_wine() {
     answer 0
     STUB_WINE_VERSION=wine-old run launcher reinstall_wine
     [ "$status" -eq 0 ]
-    grep -q 'Wine could not be installed' "${STUB}/calls"
+    grep -q 'Wine installation failed' "${STUB}/calls"
     [ "$(STUB_WINE_VERSION=wine-old "${d2}/bin/wine/bin/wine" --version)" = wine-old ]
 }
 
@@ -76,7 +76,7 @@ publish_wine() {
     answer 0
     run launcher reinstall_wine
     [ "$status" -eq 0 ]
-    grep -q 'Wine could not be installed' "${STUB}/calls"
+    grep -q 'Wine installation failed' "${STUB}/calls"
     [ "$("${d2}/bin/wine/bin/wine" --version)" = "$STUB_WINE_VERSION" ]
 }
 
@@ -110,6 +110,13 @@ publish_wine() {
 @test "the bundled Wine is not downloaded off x86_64" {
     run launcher 'uname() { echo aarch64; } && install_wine'
     [ "$status" -eq 1 ]
-    [ "$output" = 'The bundled Wine runs on x86_64, this is aarch64. Set wine to a Wine of your own.' ]
+    [ "$output" = 'x86_64 required for the bundled Wine. Set wine to another Wine.' ]
+    [ ! -e "${STUB}/requests" ]
+}
+
+@test "the bundled Wine is not downloaded without glibc" {
+    run launcher 'WINE_LOADER=/no/such/loader && install_wine'
+    [ "$status" -eq 1 ]
+    [ "$output" = 'glibc required for the bundled Wine. Set wine to another Wine.' ]
     [ ! -e "${STUB}/requests" ]
 }

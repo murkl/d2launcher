@@ -3,8 +3,10 @@
 # what the project names for it and nothing more: its line in docs/README.md,
 # or the depends of aur/PKGBUILD on Arch. The launcher then finds its tools, and
 # its Wine installs as for a user, reports its version and runs a 32-bit program
-# without a Wine of the system or a 32-bit library.
-# Usage: distro-check.sh <arch|debian|ubuntu|fedora|opensuse>
+# without a Wine of the system or a 32-bit library. SteamOS keeps its root
+# read-only, so its newest image has to bring the depends of aur/PKGBUILD. Its
+# Wine runs there as on Arch, which SteamOS builds on.
+# Usage: distro-check.sh <arch|debian|ubuntu|fedora|opensuse|steamos>
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -46,8 +48,31 @@ opensuse)
     reference openSUSE
     zypper -n -q install "${packages[@]}" procps util-linux xz gzip tar >/dev/null
     ;;
+steamos)
+    # shellcheck source=aur/PKGBUILD
+    source aur/PKGBUILD
+    # shellcheck source=d2launcher
+    source ./d2launcher
+    images=https://steamdeck-images.steamos.cloud/steamdeck
+    build="$(fetch "${images}/" | grep -o 'href="[0-9][0-9.]*/"' | cut -d'"' -f2 | sort -V | tail -n 1)"
+    manifest="$(fetch "${images}/${build}" | grep -o 'href="[^"]*\.manifest\.pacman"' | cut -d'"' -f2)"
+    installed="$(fetch "${images}/${build}${manifest}")"
+    for package in "${depends[@]}"; do
+        # SteamOS names its zenity by GTK, and mesa provides opengl-driver.
+        case $package in
+        zenity) package='zenity(-[a-z0-9]+)?' ;;
+        opengl-driver) package=mesa ;;
+        esac
+        if ! grep -qE "^${package}(:[^[:space:]]+)?[[:space:]]" <<<"$installed"; then
+            echo "distro-check: ${manifest%.manifest.pacman} lacks ${package}" >&2
+            exit 1
+        fi
+    done
+    echo "distro-check: ${manifest%.manifest.pacman} brings what aur/PKGBUILD names"
+    exit 0
+    ;;
 *)
-    echo "usage: tools/distro-check.sh arch|debian|ubuntu|fedora|opensuse" >&2
+    echo "usage: tools/distro-check.sh arch|debian|ubuntu|fedora|opensuse|steamos" >&2
     exit 2
     ;;
 esac

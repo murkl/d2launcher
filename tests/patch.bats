@@ -56,14 +56,21 @@ sum() {
     [ "$status" -ne 0 ]
 }
 
+@test "a manifest that names a file ending in a space is refused" {
+    jq -n --arg s "$(sum x)" '{tag: "1.0", files: [{name: "a.dll ", sha1: $s, url: "https://get.example/x"}]}' |
+        serve https://launcher.median-xl.com/mxl/release/public/manifest
+    run launcher fetch_manifest
+    [ "$status" -ne 0 ]
+}
+
 @test "Check for Updates writes nothing from a manifest that names a path" {
     printf 'evil' | serve https://get.example/x
     jq -n --arg s "$(sum evil)" '{tag: "1.0", files: [{name: "../evil.dll", sha1: $s, url: "https://get.example/x"}]}' |
         serve https://launcher.median-xl.com/mxl/release/public/manifest
     answer 0
-    run launcher check_mxl
-    [ "$status" -eq 0 ]
-    grep -q 'The Median XL server is out of reach' "${STUB}/calls"
+    run launcher 'newest_mxl false'
+    [ "$status" -eq 1 ]
+    grep -q 'Median XL server unreachable' "${STUB}/calls"
     [ ! -e "${d2}/bin/evil.dll" ]
     [ ! -e "${game}/d2launcher-patch.version" ]
 }
@@ -76,7 +83,7 @@ sum() {
     printf 'rotten' >"${d2}/patches/files/$(sum beta)"
     run launcher 'apply_version 1.1'
     [ "$status" -eq 1 ]
-    grep -q 'Median XL 1.1 could not be installed' "${STUB}/calls"
+    grep -q 'Median XL 1.1 installation failed' "${STUB}/calls"
     [ "$(cat "${game}/d2launcher-patch.version")" = 1.0 ]
 }
 
@@ -91,11 +98,54 @@ sum() {
     [ "$(cat "${game}/ddraw.dll")" = mine ]
     [ "$(cat "${game}/new.mpq")" = new ]
     [ ! -e "${game}/old.mpq" ]
-    grep -q 'You changed these files since Median XL 1.0' "${STUB}/calls"
+    grep -q 'They differ from Median XL 1.1' "${STUB}/calls"
     answer 1 Replace
     run launcher 'apply_version 1.1'
     [ "$status" -eq 0 ]
     [ "$(cat "${game}/ddraw.dll")" = mxl-2 ]
+    [ "$(cat "${d2}"/backup/median-xl-*/ddraw.dll)" = mine ]
+}
+
+@test "a file a tweak added that a version brings is yours, and Diablo II's own is replaced" {
+    printf 'd2' >"${game}/Game.exe"
+    launcher backup_game
+    publish_mxl 1.0 a.mpq=alpha
+    launcher 'fetch_manifest && store_version 1.0 && install_version 1.0'
+    printf 'tweak' >"${game}/ddraw.ini"
+    publish_mxl 1.1 a.mpq=alpha ddraw.ini=mxl Game.exe=mxl
+    answer 0
+    run launcher 'fetch_manifest && store_version 1.1 && apply_version 1.1'
+    [ "$status" -eq 0 ]
+    [ "$(cat "${game}/ddraw.ini")" = tweak ]
+    [ "$(cat "${game}/Game.exe")" = mxl ]
+    grep 'Keep changed files' "${STUB}/calls" | grep -q ddraw.ini
+    run grep -c Game.exe "${STUB}/calls"
+    [ "$output" -eq 0 ]
+}
+
+@test "a file keep names is never asked for, replaced or removed, and comes back when it is gone" {
+    publish_mxl 1.0 ddraw.dll=mxl d2gl.json=mxl old.mpq=old
+    launcher 'fetch_manifest && store_version 1.0 && install_version 1.0'
+    printf 'mine' >"${game}/ddraw.dll"
+    rm "${game}/d2gl.json"
+    publish_mxl 1.1 ddraw.dll=mxl-2 d2gl.json=mxl-2
+    run launcher 'keep=(DDRAW.DLL d2gl.json old.mpq) && fetch_manifest && store_version 1.1 && apply_version 1.1'
+    [ "$status" -eq 0 ]
+    run grep -c 'Keep changed files' "${STUB}/calls"
+    [ "$output" -eq 0 ]
+    [ "$(cat "${game}/ddraw.dll")" = mine ]
+    [ "$(cat "${game}/d2gl.json")" = mxl-2 ]
+    [ "$(cat "${game}/old.mpq")" = old ]
+    [ "$(cat "${game}/d2launcher-patch.version")" = 1.1 ]
+}
+
+@test "a reinstall that only meets kept files succeeds" {
+    publish_mxl 1.0 a.mpq=alpha
+    launcher 'fetch_manifest && store_version 1.0 && install_version 1.0'
+    printf 'mine' >"${game}/a.mpq"
+    run launcher 'keep=(a.mpq) && apply_version 1.0'
+    [ "$status" -eq 0 ]
+    [ "$(cat "${game}/a.mpq")" = mine ]
 }
 
 @test "a file with a space in its name is updated, and kept when you changed it" {
@@ -143,7 +193,7 @@ sum() {
     printf 'no zip' >"${d2}/patches/d2launcher-mxl-1.0.zip"
     run launcher migrate_patches
     [ "$status" -eq 0 ]
-    grep -q 'Median XL 1.0 could not move into the new store' "${STUB}/calls"
+    grep -q 'Median XL 1.0 migration failed' "${STUB}/calls"
     [ -e "${d2}/patches/d2launcher-mxl-1.0.zip" ]
     [ ! -e "${d2}/patches/1.0.sha1" ]
 }
