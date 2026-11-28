@@ -165,7 +165,7 @@ installed() {
     grep -q -- "--title= --icon=.* --list --width=450 --height=420 --text=<span font_family=\"monospace\" font=\"9\"><b><span foreground=\"#C8401A\">D2LAUNCHER | unknown</span>" "${STUB}/calls"
     grep -qx '<span alpha="76%">MEDIAN XL  | 2.14.6' "${STUB}/calls"
     grep -q '^WINE       | Proton 11.0-2</span></b></span>' "${STUB}/calls"
-    grep -q -- '--column=Menu --ok-label=Ok --cancel-label=Exit --extra-button=? Play Median XL Tweaks Backups Settings$' "${STUB}/calls"
+    grep -q -- '--column=Menu --ok-label=Ok --cancel-label=Exit --extra-button=? Play Median XL Tweaks Saves Settings$' "${STUB}/calls"
 }
 
 @test "with d2stats on, Play starts D2Stats and then the game through sigma-loader" {
@@ -185,26 +185,26 @@ installed() {
     installed 2.14.6
     answer 0 Settings
     answer 1
-    answer 0 Backups
+    answer 0 Saves
     answer 1
     answer 0 'Median XL'
     run "${app}/d2launcher"
-    grep -q -- '--column=Settings .* Configuration Wine Configuration Run Program Reinstall Wine Update D2Launcher$' "${STUB}/calls"
-    grep -q -- '--column=Backups .* Create Backup Import Saves$' "${STUB}/calls"
+    grep -q -- '--column=Settings .* Configuration Wine Configuration Run Program Repair Game Reinstall Wine Update D2Launcher$' "${STUB}/calls"
+    grep -q -- '--column=Saves .* Import$' "${STUB}/calls"
     grep -q -- '--column=Median XL .* Check for Updates$' "${STUB}/calls"
     local saves="${d2}/wineprefix/drive_c/users/player/AppData/Roaming/MedianXL/save"
     mkdir -p "${d2}/backup" "${d2}/patches" "${app}/.git" "$saves"
-    touch "${game}/cnc-ddraw config.exe" "${d2}/backup/diablo2.tar" "${saves}/hero.d2s" "${d2}/patches/2.14.6.sha1"
+    touch "${game}/cnc-ddraw config.exe" "${saves}/hero.d2s" "${d2}/patches/2.14.6.sha1"
     printf 'd2stats=true\nwine=wine\n' >"${d2}/d2launcher.conf"
     : >"${STUB}/calls"
     answer 0 Settings
     answer 1
-    answer 0 Backups
+    answer 0 Saves
     answer 1
     answer 0 'Median XL'
     run "${app}/d2launcher"
-    grep -q -- '--column=Settings .* Configuration Wine Configuration cnc-ddraw Settings Run Program Update D2Stats$' "${STUB}/calls"
-    grep -q -- '--column=Backups .* Create Backup Restore Backup Export Saves Import Saves$' "${STUB}/calls"
+    grep -q -- '--column=Settings .* Configuration Wine Configuration cnc-ddraw Settings Run Program Repair Game Update D2Stats$' "${STUB}/calls"
+    grep -q -- '--column=Saves .* Export Import$' "${STUB}/calls"
     grep -q -- '--column=Median XL .* Check for Updates Choose Version$' "${STUB}/calls"
 }
 
@@ -249,7 +249,8 @@ installed() {
     run "${app}/d2launcher"
     [ "$status" -eq 0 ]
     grep -qF -- "--file-selection --directory --filename=${from}/" "${STUB}/calls"
-    [ -f "${d2}/backup/diablo2.tar" ]
+    [ -f "${d2}/patches/diablo2.list" ]
+    [ ! -e "${d2}/backup/diablo2.tar" ]
     [ "$(cat "${game}/d2launcher-patch.version")" = 1.0 ]
     run grep -c -- '--question' "${STUB}/calls"
     [ "$output" -eq 0 ]
@@ -257,11 +258,15 @@ installed() {
     [ "${lines[*]}" = 'arg=wineboot arg=--init arg=reg arg=add arg=HKCU\Software\Wine\AppDefaults\Game.exe arg=/v arg=Version arg=/d arg=win7 arg=/f arg=Diablo II.exe arg=-3dfx' ]
 }
 
-@test "with median_xl off, Play starts Diablo II from a folder of its own, with D2GL for -3dfx" {
-    local vanilla="${d2}/bin/diablo2-vanilla"
+@test "with median_xl off, Play takes Median XL out of the game folder and starts Diablo II with D2GL for -3dfx" {
+    local vanilla="$game"
     fake_wine
     mkdir -p "$vanilla"
-    touch "${vanilla}/Diablo II.exe"
+    printf 'd2' >"${vanilla}/Diablo II.exe"
+    launcher 'store_base "$game"'
+    publish_mxl 1.0 'Diablo II.exe=mxl' D2Sigma.dll=mxl
+    launcher 'fetch_manifest && store_version 1.0 && install_version 1.0'
+    : >"${STUB}/requests"
     printf 'median_xl=false\n' >"${d2}/d2launcher.conf"
     printf '{"assets": [{"name": "D2GL.v9.zip", "browser_download_url": "https://get.example/D2GL.v9.zip"}]}' |
         serve https://api.github.com/repos/bayaraa/d2gl/releases/latest
@@ -270,8 +275,11 @@ installed() {
     answer 0 Play
     run "${app}/d2launcher"
     [ "$status" -eq 0 ]
-    grep -q -- '--column=Menu --ok-label=Ok --cancel-label=Exit --extra-button=? Play Tweaks Backups Settings$' "${STUB}/calls"
+    grep -q -- '--column=Menu --ok-label=Ok --cancel-label=Exit --extra-button=? Play Tweaks Saves Settings$' "${STUB}/calls"
     grep -qx '<span alpha="76%">MEDIAN XL  | off' "${STUB}/calls"
+    [ "$(cat "${vanilla}/Diablo II.exe")" = d2 ]
+    [ ! -e "${vanilla}/D2Sigma.dll" ]
+    [ ! -e "${vanilla}/d2launcher-patch.version" ]
     [ "$(cat "${vanilla}/glide3x.dll")" = glide ]
     [ ! -e "${vanilla}/LICENSE.md" ]
     run grep -E '^(cwd|arg)=' "${STUB}/wine"

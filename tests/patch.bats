@@ -114,7 +114,6 @@ sum() {
     publish_mxl 1.0 a.mpq=alpha
     launcher 'fetch_manifest && store_version 1.0 && install_version 1.0'
     printf 'tweak' >"${game}/ddraw.ini"
-    launcher backup_game
     publish_mxl 1.1 a.mpq=alpha ddraw.ini=mxl Game.exe=mxl
     answer 0
     run launcher 'fetch_manifest && store_version 1.1 && apply_version 1.1'
@@ -191,18 +190,74 @@ sum() {
     [ "$output" = 2.14.6 ]
 }
 
-@test "a game folder without its list of Diablo II files takes it from its backup" {
+@test "Median XL off brings back Diablo II, backs up what you changed, keeps yours and kept, and on again needs no server" {
     printf 'd2' >"${game}/Game.exe"
-    launcher backup_game
     printf 'tweak' >"${game}/ddraw.ini"
-    run launcher migrate_game_list
+    launcher 'store_base "$game"'
+    publish_mxl 1.0 Game.exe=mxl D2Sigma.dll=mxl a.mpq=alpha k.dll=mxl
+    launcher 'fetch_manifest && store_version 1.0 && install_version 1.0'
+    printf 'mine' >"${game}/a.mpq"
+    run launcher 'keep=(k.dll) && remove_version'
     [ "$status" -eq 0 ]
-    [ "$(cat "${game}/d2launcher-game.list")" = Game.exe ]
-    rm "${game}/d2launcher-game.list"
-    printf 'no tar' >"${d2}/backup/diablo2.tar"
-    run launcher migrate_game_list
+    [ "$(cat "${game}/Game.exe")" = d2 ]
+    [ "$(cat "${game}/ddraw.ini")" = tweak ]
+    [ "$(cat "${game}/k.dll")" = mxl ]
+    [ ! -e "${game}/D2Sigma.dll" ]
+    [ ! -e "${game}/a.mpq" ]
+    [ ! -e "${game}/d2launcher-patch.sha1" ]
+    [ "$(cat "${d2}"/backup/median-xl-*/a.mpq)" = mine ]
+    run ls "${d2}"/backup/median-xl-*
+    [ "$output" = a.mpq ]
+    jq -n '{}' | serve https://launcher.median-xl.com/mxl/release/public/manifest
+    run launcher ready_mxl
     [ "$status" -eq 0 ]
-    [ ! -e "${game}/d2launcher-game.list" ]
+    [ "$(cat "${game}/Game.exe")" = mxl ]
+    [ "$(cat "${game}/d2launcher-patch.version")" = 1.0 ]
+}
+
+@test "a game folder that is gone comes back from the store, and pruning keeps Diablo II" {
+    printf 'd2' >"${game}/Diablo II.exe"
+    launcher 'store_base "$game"'
+    publish_mxl 1.0 a.mpq=alpha
+    launcher 'fetch_manifest && store_version 1.0 && install_version 1.0 && prune_store'
+    rm -r "$game"
+    answer 0
+    run launcher ready_game
+    [ "$status" -eq 0 ]
+    [ "$(cat "${game}/Diablo II.exe")" = d2 ]
+}
+
+@test "a long backup with Median XL stays out of the store" {
+    mkdir -p "${d2}/backup"
+    printf 'mxl' >"${game}/D2Sigma.dll"
+    (cd "$game" && seq -f 'file%g.txt' 5000 | xargs touch)
+    tar -cf "${d2}/backup/diablo2.tar" -C "${d2}/bin" diablo2
+    run launcher migrate_vanilla
+    [ "$status" -eq 0 ]
+    [ ! -e "${d2}/patches/diablo2.list" ]
+    [ -e "${d2}/backup/diablo2.tar" ]
+}
+
+@test "Diablo II alone moves into one folder, and a backup without Median XL into the store" {
+    local vanilla="${d2}/bin/diablo2-vanilla"
+    printf 'mxl' >"${game}/D2Sigma.dll"
+    mkdir -p "${vanilla}/save" "${d2}/backup"
+    printf 'd2' >"${vanilla}/Game.exe"
+    printf 'hero' >"${vanilla}/save/hero.d2s"
+    tar -cf "${d2}/backup/diablo2.tar" -C "${d2}/bin" diablo2
+    tar -cf "${d2}/backup/diablo2-vanilla.tar" -C "${d2}/bin" diablo2-vanilla
+    answer 1
+    run launcher migrate_vanilla
+    [ "$status" -eq 0 ]
+    [ -e "${d2}/backup/diablo2.tar" ]
+    [ ! -e "${d2}/backup/diablo2-vanilla.tar" ]
+    [ "$(cut -c43- "${d2}/patches/diablo2.list")" = Game.exe ]
+    [ -d "$vanilla" ]
+    answer 0
+    run launcher migrate_vanilla
+    [ "$status" -eq 0 ]
+    [ ! -e "$vanilla" ]
+    [ "$(cat "${game}/save/hero.d2s")" = hero ]
 }
 
 @test "a broken 4.x zip stays where it is" {
