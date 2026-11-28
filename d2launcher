@@ -674,9 +674,12 @@ missing_mpqs() {
 }
 
 copy_game() {
+    local files
     rm -rf "${game}.part"
     mkdir -p "${game%/*}"
     cp -r --reflink=auto "$1" "${game}.part"
+    files="$(find "${game}.part" -mindepth 1 -maxdepth 1 ! -type d -printf '%f\n')"
+    printf '%s\n' "$files" >"${game}.part/d2launcher-game.list"
     mv "${game}.part" "$game"
 }
 
@@ -857,10 +860,10 @@ own_files() {
     done < <(differing "$list")
 }
 
-# The files of the game folder in its backup, as the copy of Diablo II had them.
+# The files of the game folder as the copy of Diablo II had them. A backup
+# holds what a tweak added since, so the copy lists them.
 game_files() {
-    [[ -f $(game_backup) ]] || return 0
-    tar -tf "$(game_backup)" | sed -n "s|^${game##*/}/\([^/]\{1,\}\)\$|\1|p"
+    [[ ! -f ${game}/d2launcher-game.list ]] || cat "${game}/d2launcher-game.list"
 }
 
 # Wine finds a file in any case.
@@ -1373,6 +1376,20 @@ migrate() {
     migrate_settings
     migrate_tweaks
     migrate_patches
+    migrate_game_list
+}
+
+# 5.1 read the files of Diablo II from the backup of the game folder. Its own
+# copy has no list, so it takes it from there once.
+migrate_game_list() {
+    local list="${game}/d2launcher-game.list" files
+    [[ -d $game && ! -f $list && -f $(game_backup) ]] || return 0
+    if ! files="$(tar -tf "$(game_backup)" 2>/dev/null | sed -n "s|^${game##*/}/\([^/]\{1,\}\)\$|\1|p")"; then
+        log "Backup $(game_backup) unreadable, the files of Diablo II stay unknown"
+        return 0
+    fi
+    printf '%s\n' "$files" >"${list}.part"
+    mv -f "${list}.part" "$list"
 }
 
 # Before 4.0 the data lay beside the script, and 4.x copies kept res/ there.
