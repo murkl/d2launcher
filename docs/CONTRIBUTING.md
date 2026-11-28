@@ -1,6 +1,6 @@
 # Contributing
 
-Every change comes back to `main` as one squash commit under its pull request title, in **[Conventional Commits](https://www.conventionalcommits.org)**, which sorts it into the release notes. Written as a short phrase a user understands, the notes show it from a capital: `fix: the launcher finds Wine on Fedora` becomes `* The launcher finds Wine on Fedora`.
+Every change comes back to `main` as one squash commit, its pull request title in **[Conventional Commits](https://www.conventionalcommits.org)** as a phrase a user understands: `fix: the launcher finds Wine on Fedora` becomes `* The launcher finds Wine on Fedora` in the release notes.
 
 ## Commands
 
@@ -32,10 +32,8 @@ A version tag on an up-to-date `main` releases. The run publishes the release wi
 ../workflows/notes/notes.sh 4.2.0 && git tag 4.2.0 && git push origin 4.2.0
 ```
 
-- `fix:` raises the patch, `feat:` the minor, `feat!:` the major version
 - `AUR_SSH_KEY` from `tools/aur.sh key`, whose public half goes into the AUR account. Only version tags may use it
-- A Publish that failed runs again with **Re-run failed jobs**. Tags never move, so a fix after a release is a new version
 
-`make github` applies `.github/settings/` to the repository, with murkl/workflows checked out next to this project. `ruleset-tags.json` keeps every tag from being moved or deleted.
+`make github` applies `.github/settings/` to the repository, which keeps every tag from moving.
 
-**Note:** _The social preview is `docs/banner.png`, uploaded by hand under **Settings › General › Social preview**: GitHub has no API for it._
+**Note:** _The social preview `docs/banner.png` goes up by hand under **Settings › General › Social preview**, GitHub has no API for it._

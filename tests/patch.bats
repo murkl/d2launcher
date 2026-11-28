@@ -282,3 +282,39 @@ sum() {
     [ ! -e "${d2}/patches/files/$(sum 1.1)" ]
     [ -e "${d2}/patches/files/$(sum 1.0)" ]
 }
+
+@test "a Diablo II file a version drops comes back from the store" {
+    printf 'd2' >"${game}/binkw32.dll"
+    launcher 'store_base "$game"'
+    publish_mxl 1.0 binkw32.dll=mxl a.mpq=alpha
+    launcher 'fetch_manifest && store_version 1.0 && install_version 1.0'
+    publish_mxl 1.1 a.mpq=alpha
+    run launcher 'fetch_manifest && store_version 1.1 && install_version 1.1'
+    [ "$status" -eq 0 ]
+    [ "$(cat "${game}/binkw32.dll")" = d2 ]
+}
+
+@test "Median XL off without its file list stops with a way out" {
+    echo 2.14.6 >"${game}/d2launcher-patch.version"
+    run launcher 'median_xl=false && ready_mxl'
+    [ "$status" -eq 1 ]
+    grep -q 'Median XL removal failed' "${STUB}/calls"
+}
+
+@test "Diablo II alone without a backup goes into the store from its folder, and saves of the same name into the backup" {
+    local vanilla="${d2}/bin/diablo2-vanilla"
+    printf 'mxl' >"${game}/D2Sigma.dll"
+    mkdir -p "${vanilla}/save" "${game}/save"
+    printf 'd2' >"${vanilla}/Game.exe"
+    printf 'hero' >"${vanilla}/save/hero.d2s"
+    printf 'vanilla' >"${vanilla}/save/twin.d2s"
+    printf 'shared' >"${game}/save/twin.d2s"
+    answer 0
+    run launcher migrate_vanilla
+    [ "$status" -eq 0 ]
+    [ "$(cut -c43- "${d2}/patches/diablo2.list")" = Game.exe ]
+    [ ! -e "$vanilla" ]
+    [ "$(cat "${game}/save/hero.d2s")" = hero ]
+    [ "$(cat "${game}/save/twin.d2s")" = shared ]
+    [ "$(cat "${d2}"/backup/diablo2-vanilla-save-*/twin.d2s)" = vanilla ]
+}
