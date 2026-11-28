@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # D2Launcher: Median XL for Diablo II on Linux, through Wine. It keeps Median XL
-# up to date, starts D2Stats and tweaks, and backs up the game and savegames.
+# up to date, Diablo II in a store, starts D2Stats and tweaks, and backs up the
+# savegames.
 # docs/REFERENCE.md describes the settings and what lives in ~/.d2launcher.
 
 # Stamped by `make dist` for a release.
@@ -70,7 +71,7 @@ settings_template() {
 # D2Launcher settings
 # https://github.com/murkl/d2launcher/blob/main/docs/REFERENCE.md#settings
 
-# Command line of Diablo II, as in Steam. Arguments, or a command around %command%.
+# Command line of Diablo II, as in Steam. %command% stands for the game.
 launch_options=-3dfx
 
 # Median XL channel, public or beta.
@@ -82,13 +83,13 @@ wine=
 # Wine prefix of the game.
 prefix=~/.d2launcher/wineprefix
 
-# Median XL on top of Diablo II. With false, Play takes it out of the game folder and starts plain Diablo II.
+# Median XL on top of Diablo II. With false, Play starts plain Diablo II.
 median_xl=true
 
-# D2Stats beside Median XL. With true, Play starts D2Stats, then the game through sigma-loader.
+# D2Stats beside Median XL. With true, Play starts it before the game.
 d2stats=false
 
-# Game folder file that Median XL updates leave untouched, such as ddraw.ini. One line per file.
+# File that Median XL updates leave untouched, such as ddraw.ini. One per line.
 keep=
 EOF
 }
@@ -568,7 +569,11 @@ ready() {
 ready_mxl() {
     local tags=()
     if [[ $median_xl == false ]]; then
-        [[ -f ${game}/d2launcher-patch.sha1 ]] || return 0
+        if [[ ! -f ${game}/d2launcher-patch.sha1 ]]; then
+            [[ -n $(installed_tag) ]] || return 0
+            ui_error 'Median XL removal failed\n\nSettings › Repair Game removes it.'
+            return 1
+        fi
         ready_base || return 1
         step --no-cancel 'Removing Median XL' 'Median XL removal failed' remove_version || return 1
         notify 'Median XL removed'
@@ -656,8 +661,8 @@ choose_game() {
     found="$(find_game)"
     from="$(ui --file-selection --directory ${found:+"--filename=${found}/"})" || return 1
     from="${from%/}"
-    if [[ ${home}/ == "${from}"/* ]]; then
-        ui_error "$(esc "$from") holds D2Launcher itself. Choose the Diablo II folder."
+    if [[ ${home}/ == "${from}"/* || ${from}/ == "${home}"/* ]]; then
+        ui_error "$(esc "$from") overlaps $(esc "$home")\n\nChoose the Diablo II folder."
         return 1
     fi
     if [[ -z $(find "$from" -maxdepth 1 -iname 'diablo ii.exe' -print -quit) ]]; then
@@ -941,9 +946,10 @@ kept() {
 # except the ones kept. What it replaces of yours goes into a backup first.
 install_version() {
     local tag="$1" list="${patches}/$1.sha1" sum name own backup
-    local -A mine=() changed=() differ=() write=()
+    local -A mine=() changed=() differ=() write=() original=()
     shift
     for name; do mine[$name]=1; done
+    while read -r sum name; do original[$name]=$sum; done < <([[ ! -f $base_list ]] || cat "$base_list")
     own="$(own_files "$tag")"
     while IFS= read -r name; do changed[$name]=1; done < <(
         [[ ! -f ${game}/d2launcher-patch.sha1 ]] || differing "${game}/d2launcher-patch.sha1"
@@ -962,26 +968,38 @@ install_version() {
         cp -a -- "$name" "${backup}/"
     done <<<"$own"
     while read -r sum name; do
-        [[ -n ${write[$name]:-} ]] || continue
-        cp --reflink=auto "${patches}/files/${sum}" "${name}.part"
-        mv -f "${name}.part" "$name"
+        [[ -z ${write[$name]:-} ]] || from_store "$sum" "$name"
     done <"$list"
-    # What the last version brought and this one does not goes, unless it is yours or kept.
-    if [[ -f d2launcher-patch.sha1 ]]; then
-        while IFS= read -r name; do
-            [[ -n ${changed[$name]:-} ]] || kept "$name" || rm -f -- "$name"
-        done < <(comm -23 <(cut -c43- d2launcher-patch.sha1 | sort) <(cut -c43- "$list" | sort))
-    fi
     # Read back: each file the update wrote or found is the one the list names.
     while read -r sum name; do
         [[ -n ${write[$name]:-} || -z ${differ[$name]:-} ]] || continue
         printf '%s  %s\n' "$sum" "$name"
     done <"$list" >"${run}/read-back"
+    # What the last version brought and this one does not goes, or is Diablo II's
+    # again, unless it is yours or kept.
+    if [[ -f d2launcher-patch.sha1 ]]; then
+        while IFS= read -r name; do
+            if [[ -n ${changed[$name]:-} ]] || kept "$name"; then
+                continue
+            elif [[ -n ${original[$name]:-} ]]; then
+                from_store "${original[$name]}" "$name"
+                printf '%s  %s\n' "${original[$name]}" "$name" >>"${run}/read-back"
+            else
+                rm -f -- "$name"
+            fi
+        done < <(comm -23 <(cut -c43- d2launcher-patch.sha1 | sort) <(cut -c43- "$list" | sort))
+    fi
     [[ ! -s ${run}/read-back ]] || LC_ALL=C sha1sum -c --quiet "${run}/read-back"
     cp "$list" d2launcher-patch.sha1.part
     mv -f d2launcher-patch.sha1.part d2launcher-patch.sha1
     printf '%s\n' "$tag" >d2launcher-patch.version.part
     mv -f d2launcher-patch.version.part d2launcher-patch.version
+}
+
+# A file of the store into the game folder under the name given.
+from_store() {
+    cp --reflink=auto "${patches}/files/$1" "$2.part"
+    mv -f "$2.part" "$2"
 }
 
 # Takes Median XL out of the game. Each file it brought goes, or is Diablo II's
@@ -1002,8 +1020,7 @@ remove_version() {
             cp -a -- "$name" "${backup}/"
         fi
         if [[ -n ${original[$name]:-} ]]; then
-            cp --reflink=auto "${patches}/files/${original[$name]}" "${name}.part"
-            mv -f "${name}.part" "$name"
+            from_store "${original[$name]}" "$name"
             printf '%s  %s\n' "${original[$name]}" "$name" >>"${run}/read-back"
         else
             rm -f -- "$name"
@@ -1487,25 +1504,37 @@ migrate_vanilla() {
     fi
     for from in "$own" "$tar"; do
         [[ ! -f $base_list && -f $from ]] || continue
-        if ! tar -tf "$from" 2>/dev/null | grep -E '/(D2Sigma\.dll|d2launcher-patch\.version)$' >/dev/null &&
+        if ! tar -tf "$from" 2>/dev/null | with_mxl &&
             step --no-cancel 'Moving Diablo II into the store' 'Diablo II migration failed' store_tar "$from"; then
             rm -f "$from"
         fi
     done
     [[ ! -f $base_list ]] || rm -f "${game}/d2launcher-game.list"
     [[ -d $vanilla || -f $tar ]] || return 0
-    ui_ask "Delete the separate Diablo II folder?\n\n$(esc "$vanilla") and its backup are deleted. Saves move to the shared folder." \
+    ui_ask "Delete the separate Diablo II folder?\n\n$(esc "$vanilla") and its backup are deleted. Saves move to the shared folder, those of the same name to $(esc "$backups")." \
         --ok-label=Delete --cancel-label=Later --default-cancel || return 0
-    if [[ -d ${vanilla}/save ]]; then
-        if [[ -d ${game}/save ]]; then
-            work="${backups}/diablo2-vanilla-save-$(date +%Y%m%d-%H%M%S)"
-            mv "${vanilla}/save" "$work"
-            log "Saves of ${vanilla} moved to ${work}"
-        else
-            mv "${vanilla}/save" "${game}/save"
-        fi
+    # Without a backup, the folder itself is the only Diablo II left.
+    if [[ ! -f $base_list && -d $vanilla ]] && ! find "$vanilla" -maxdepth 1 -printf '%f\n' | with_mxl; then
+        step --no-cancel 'Moving Diablo II into the store' 'Diablo II migration failed' store_base "$vanilla" || return 0
     fi
+    work="${backups}/diablo2-vanilla-save-$(date +%Y%m%d-%H%M%S)"
+    for from in "${vanilla}"/save/*; do
+        if [[ -e ${game}/save/${from##*/} ]]; then
+            mkdir -p "$work"
+            mv "$from" "${work}/"
+            log "Save ${from##*/} of ${vanilla} moved to ${work}"
+        else
+            mkdir -p "${game}/save"
+            mv "$from" "${game}/save/"
+        fi
+    done
     rm -rf "$vanilla" "$tar"
+}
+
+# Whether a list of names on stdin, one per line, holds Median XL. grep reads to
+# the end, so pipefail sees the status of the list.
+with_mxl() {
+    grep -E '(^|/)(D2Sigma\.dll|d2launcher-patch\.version)$' >/dev/null
 }
 
 store_tar() {

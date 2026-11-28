@@ -276,3 +276,31 @@ publish_release() {
     run launcher portable
     [ "$status" -ne 0 ]
 }
+
+@test "a folder of D2Launcher is refused as Diablo II" {
+    mkdir -p "$game"
+    touch "${game}/Diablo II.exe"
+    answer 0 "$game"
+    run launcher ready_base
+    [ "$status" -eq 1 ]
+    grep -q -- "--error --width=360 --text=${game} overlaps ${d2}" "${STUB}/calls"
+    [ ! -e "${d2}/patches/diablo2.list" ]
+}
+
+@test "D2GL installs its last download offline, each variant its own" {
+    mkdir -p "$game"
+    printf '{"assets": [{"name": "D2GL.v9.zip", "browser_download_url": "https://get.example/D2GL.v9.zip"}]}' |
+        serve https://api.github.com/repos/bayaraa/d2gl/releases/latest
+    (cd "$BATS_TEST_TMPDIR" && printf glide >glide3x.dll && zip -q d2gl.zip glide3x.dll)
+    serve https://get.example/D2GL.v9.zip <"${BATS_TEST_TMPDIR}/d2gl.zip"
+    run launcher 'run_tweak D2GL "${dir}/tweaks/d2gl.sh"'
+    [ "$status" -eq 0 ]
+    rm -r "${STUB}/web" "${game}/glide3x.dll"
+    mkdir "${STUB}/web"
+    run launcher 'run_tweak D2GL "${dir}/tweaks/d2gl.sh"'
+    [ "$status" -eq 0 ]
+    [ "$(cat "${game}/glide3x.dll")" = glide ]
+    touch "${game}/D2Sigma.dll"
+    run launcher 'run_tweak D2GL "${dir}/tweaks/d2gl.sh"'
+    [ "$status" -ne 0 ]
+}
