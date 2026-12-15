@@ -31,7 +31,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - run: .github/release.sh build "$VERSION"
+      - run: aur/release.sh build "$VERSION"
 
       - run: |
           gh release view "$VERSION" >/dev/null 2>&1 ||
@@ -41,6 +41,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
-      - run: .github/release.sh push
+      - run: aur/release.sh push
         env:
           AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}

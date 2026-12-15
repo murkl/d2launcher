@@ -3,8 +3,8 @@
 # script, built and pushed by the workflow. Runs as root in its container, in
 # the checkout.
 #
-#   .github/release.sh build <version>
-#   .github/release.sh push     with AUR_SSH_KEY
+#   aur/release.sh build <version>
+#   aur/release.sh push     with AUR_SSH_KEY
 set -euo pipefail
 
 name=d2launcher
@@ -31,7 +31,7 @@ build() {
 
     sum="$(sha256sum "$tarball")"
     cp "$tarball" "$out"
-    sed -e "s/{{VERSION}}/${version}/" -e "s/{{SHA256}}/${sum%% *}/" .github/PKGBUILD >"${out}/PKGBUILD"
+    sed -e "s/{{VERSION}}/${version}/" -e "s/{{SHA256}}/${sum%% *}/" aur/PKGBUILD >"${out}/PKGBUILD"
     id builder >/dev/null 2>&1 || useradd --create-home builder
     chown -R builder "$out"
     runuser -u builder -- makepkg --dir "$out" --printsrcinfo >"${work}/.SRCINFO"
