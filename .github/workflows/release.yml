@@ -25,15 +25,13 @@ jobs:
       # signed with.
       - run: |
           pacman -Sy --needed --noconfirm archlinux-keyring
-          pacman -Su --needed --noconfirm git make openssh github-cli
+          pacman -Su --needed --noconfirm git openssh github-cli
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
-      - run: |
-          make dist VERSION="$VERSION"
-          tools/aur.sh build "$VERSION" "target/d2launcher-${VERSION}.tar.gz" target/package
+      - run: .github/release.sh build "$VERSION"
 
       - run: |
           gh release view "$VERSION" >/dev/null 2>&1 ||
@@ -43,6 +41,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
-      - run: tools/aur.sh push target/package
+      - run: .github/release.sh push
         env:
           AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
