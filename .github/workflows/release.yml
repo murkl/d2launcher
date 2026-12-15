@@ -1,10 +1,10 @@
-# A version tag on main publishes the release and pushes the AUR package.
+# A version tag publishes the release and pushes the AUR package.
 
 name: Release
 
 on:
   push:
-    tags: ['*']
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
 
 permissions: {}
 
@@ -14,26 +14,11 @@ defaults:
     shell: bash
 
 jobs:
-  # The tag on main and its notes, or a failure before anything is published.
-  release:
-    name: Release
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    outputs:
-      version: ${{ steps.notes.outputs.version }}
-      notes: ${{ steps.notes.outputs.notes }}
-    steps:
-      - id: notes
-        uses: murkl/workflows/notes@961fe2d3d2e4409ee836e5893f503e6038ce7c41  # 1.1.0
-
   # The release with its notes and the tarball of make dist, the AUR files for
   # it, built once as a user builds them, then pushed with a key only tags may
   # use. Re-running the failed job does it all again.
   publish:
     name: Publish
-    needs: release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     container: archlinux:base-devel-20261011.0.609700@sha256:061679925e5d5028f2df9395d441ce6c4b9accf0157ff3486c06b6962e014ef1
@@ -41,7 +26,7 @@ jobs:
     permissions:
       contents: write  # the release and its tarball
     env:
-      VERSION: ${{ needs.release.outputs.version }}
+      VERSION: ${{ github.ref_name }}
     steps:
       - run: pacman -Syu --noconfirm --needed make git namcap openssh github-cli
 
@@ -52,10 +37,9 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NOTES: ${{ needs.release.outputs.notes }}
         run: |
           gh release view "$VERSION" >/dev/null 2>&1 ||
-            gh release create "$VERSION" --verify-tag --latest --title "$VERSION" --notes "$NOTES"
+            gh release create "$VERSION" --verify-tag --latest --title "$VERSION" --generate-notes
 
       # make dist writes the same bytes on a rerun, so the sum in the AUR stays.
       # makepkg takes the tarball beside the PKGBUILD.

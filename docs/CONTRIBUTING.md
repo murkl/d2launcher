@@ -1,6 +1,6 @@
 # Contributing
 
-Every change comes back to `main` as one squash commit, its pull request title in **[Conventional Commits](https://www.conventionalcommits.org)** as a phrase a user understands: `fix: the launcher finds Wine on Fedora` becomes `* The launcher finds Wine on Fedora` in the release notes.
+Every change comes back to `main` as one squash commit, its pull request title in **[Conventional Commits](https://www.conventionalcommits.org)** as a phrase a user understands, such as `fix: the launcher finds Wine on Fedora`. The release notes list these titles.
 
 ## Commands
 
@@ -26,14 +26,12 @@ sudo pacman -S --needed docker $(make -s packages)
 
 ## Releasing
 
-A version tag on an up-to-date `main` releases. The run publishes the release with its notes and the tarball of `make dist`, then pushes the AUR package. The notes and their checks come from **[murkl/workflows](https://github.com/murkl/workflows)**, checked out next to this project:
+A version tag on an up-to-date `main` releases. The run publishes the release with the notes GitHub generates and the tarball of `make dist`, then pushes the AUR package.
 
 ```
-../workflows/notes/notes.sh 4.2.0 && git tag 4.2.0 && git push origin 4.2.0
+git tag 4.2.0 && git push origin 4.2.0
 ```
 
 - `AUR_SSH_KEY` from `tools/aur.sh key`, whose public half goes into the AUR account. Only version tags may use it
-
-`make github` applies `.github/settings/` to the repository, which keeps every tag from moving.
 
 **Note:** _The social preview `docs/banner.png` goes up by hand under **Settings › General › Social preview**, GitHub has no API for it._
