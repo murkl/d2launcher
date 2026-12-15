@@ -53,7 +53,7 @@ test:
 dist:
 	rm -rf target/dist
 	mkdir -p target/dist/d2launcher-$(VERSION)
-	cp -r d2launcher d2launcher.desktop d2launcher.svg tweaks LICENSE target/dist/d2launcher-$(VERSION)/
+	cp -R d2launcher d2launcher.desktop d2launcher.svg tweaks LICENSE target/dist/d2launcher-$(VERSION)/
 	sed -i "s/^VERSION='{{VERSION}}'$$/VERSION='$(VERSION)'/" target/dist/d2launcher-$(VERSION)/d2launcher
 	[ "$$(target/dist/d2launcher-$(VERSION)/d2launcher --version)" = "$(VERSION)" ]
 	tar --sort=name --mtime=@$$(git -c safe.directory='$(CURDIR)' log -1 --format=%ct) \
