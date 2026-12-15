@@ -4,7 +4,7 @@
 
 <p><b>Median XL</b> for Diablo II on Linux.</p>
 
-**[➜ Reference](REFERENCE.md)** · **[➜ Contributing](CONTRIBUTING.md)**
+**[➜ Reference](REFERENCE.md)**
 
 <p>
   <a href="https://aur.archlinux.org/packages/d2launcher"><img src="https://img.shields.io/aur/version/d2launcher?style=flat-square&label=aur&color=b08d3c" alt="AUR version"></a>

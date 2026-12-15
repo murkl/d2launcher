@@ -4,7 +4,7 @@
 # savegames.
 # docs/REFERENCE.md describes the settings and what lives in ~/.d2launcher.
 
-# Stamped by `make dist` for a release.
+# Stamped by .github/release.sh for a release.
 VERSION='{{VERSION}}'
 
 # Kron4ek's build of Proton's Wine in its WoW64 form: it runs the 32-bit game
@@ -36,7 +36,7 @@ SUM_LINE="^[0-9a-f]{40}  ${FILE_NAME}\$"
 
 # --- Places and settings
 
-# Where everything lives. A function, so the tests set HOME first.
+# Where everything lives. A function, so a caller that sources this file sets HOME first.
 places() {
     dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
     home="${HOME}/.d2launcher"
@@ -1293,8 +1293,7 @@ version() {
     local last
     if [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
         printf '%s\n' "$VERSION"
-    elif [[ -e ${dir}/.git ]] && last="$(git -C "$dir" describe --tags --abbrev=0 \
-        --match '[0-9]*.[0-9]*.[0-9]*' 2>/dev/null)"; then
+    elif last="$(git -C "$dir" describe --tags --abbrev=0 --match '[0-9]*.[0-9]*.[0-9]*' 2>/dev/null)"; then
         printf '%s.%s-dev\n' "${last%.*}" "$((${last##*.} + 1))"
     else
         echo unknown
@@ -1324,9 +1323,9 @@ fetch_release() {
 }
 
 # A copy unpacked by hand: its folder is the user's. A package manager installs
-# into one that is not, and a checkout belongs to git.
+# into one that is not, and a checkout carries no version stamp.
 portable() {
-    [[ -w $dir && ! -e ${dir}/.git ]]
+    [[ -w $dir && $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]
 }
 
 # A copy unpacked by hand updates itself. The package manager or git update the
