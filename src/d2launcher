@@ -4,7 +4,7 @@
 # savegames.
 # docs/REFERENCE.md describes the settings and what lives in ~/.d2launcher.
 
-# Stamped by .github/release.sh for a release.
+# Stamped by aur/release.sh for a release.
 VERSION='{{VERSION}}'
 
 # Kron4ek's build of Proton's Wine in its WoW64 form: it runs the 32-bit game

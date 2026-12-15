@@ -1,5 +1,5 @@
 # Maintainer: murkl <murkl@users.noreply.github.com>
-# Stamped by .github/release.sh at a release, which fills the placeholders.
+# Stamped by aur/release.sh at a release, which fills the placeholders.
 
 pkgname=d2launcher
 pkgver={{VERSION}}
