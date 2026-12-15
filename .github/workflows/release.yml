@@ -8,56 +8,41 @@ on:
 
 permissions: {}
 
-# Every step in bash with pipefail, as the Makefile runs its recipes.
-defaults:
-  run:
-    shell: bash
-
 jobs:
-  # The release with its notes and the tarball of make dist, the AUR files for
-  # it, built once as a user builds them, then pushed with a key only tags may
-  # use. Re-running the failed job does it all again.
   publish:
     name: Publish
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    container: archlinux:base-devel-20261011.0.609700@sha256:061679925e5d5028f2df9395d441ce6c4b9accf0157ff3486c06b6962e014ef1
+    # Not pinned: the first step updates every package anyway.
+    container: archlinux:base-devel
     environment: aur
     permissions:
       contents: write  # the release and its tarball
     env:
       VERSION: ${{ github.ref_name }}
     steps:
-      - run: pacman -Syu --noconfirm --needed make git namcap openssh github-cli
+      # The keyring first, since the image may lack a key newer packages are
+      # signed with.
+      - run: |
+          pacman -Sy --needed --noconfirm archlinux-keyring
+          pacman -Su --needed --noconfirm git make openssh github-cli
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
+      - run: |
+          make dist VERSION="$VERSION"
+          tools/aur.sh build "$VERSION" "target/d2launcher-${VERSION}.tar.gz" target/package
+
+      - run: |
           gh release view "$VERSION" >/dev/null 2>&1 ||
             gh release create "$VERSION" --verify-tag --latest --title "$VERSION" --generate-notes
-
-      # make dist writes the same bytes on a rerun, so the sum in the AUR stays.
-      # makepkg takes the tarball beside the PKGBUILD.
-      - env:
+          gh release upload "$VERSION" "target/d2launcher-${VERSION}.tar.gz" --clobber
+        env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          tar="target/d2launcher-${VERSION}.tar.gz"
-          make dist VERSION="$VERSION"
-          gh release upload "$VERSION" "$tar" --clobber
-          tools/aur.sh stamp "$VERSION" "$tar" target/aur
-          tools/aur.sh build target/aur
 
-      - env:
+      - run: tools/aur.sh push target/package
+        env:
           AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
-        run: |
-          if [ -z "$AUR_SSH_KEY" ]; then
-            echo "::error::The environment aur has no secret AUR_SSH_KEY. tools/aur.sh key sets it, then rerun this job."
-            exit 1
-          fi
-          tools/aur.sh push target/aur
