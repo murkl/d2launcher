@@ -29,7 +29,7 @@ BANNER_PACKAGES := chromium otf-cormorant xorg-server-xvfb imagemagick pngquant 
 # The shell code. d2launcher and the stubs carry no extension, so the lint names them.
 SCRIPTS := d2launcher tweaks/*.sh tools/*.sh tests/stub/* docs/*.sh
 
-.PHONY: all check lint test dist aur-check distro-check run banner packages github clean
+.PHONY: all check lint test dist aur-check distro-check run banner packages clean
 
 all: check
 
@@ -53,7 +53,7 @@ test:
 dist:
 	rm -rf target/dist
 	mkdir -p target/dist/d2launcher-$(VERSION)
-	cp -r d2launcher d2launcher.desktop d2launcher.svg tweaks LICENSE target/dist/d2launcher-$(VERSION)/
+	cp -R d2launcher d2launcher.desktop d2launcher.svg tweaks LICENSE target/dist/d2launcher-$(VERSION)/
 	sed -i "s/^VERSION='{{VERSION}}'$$/VERSION='$(VERSION)'/" target/dist/d2launcher-$(VERSION)/d2launcher
 	[ "$$(target/dist/d2launcher-$(VERSION)/d2launcher --version)" = "$(VERSION)" ]
 	tar --sort=name --mtime=@$$(git -c safe.directory='$(CURDIR)' log -1 --format=%ct) \
@@ -89,12 +89,6 @@ banner:
 
 packages:
 	@echo $(PACKAGES)
-
-# The repository's settings on GitHub, out of .github/settings/, by murkl/workflows
-# checked out next to this project. Run by hand as an admin: a workflow may not
-# change the rules it is held to.
-github:
-	../workflows/settings/settings.sh
 
 clean:
 	rm -rf target

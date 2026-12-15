@@ -11,7 +11,7 @@ setup_launcher() {
     app="${BATS_TEST_TMPDIR}/app"
     d2="${HOME}/.d2launcher"
     mkdir -p "$HOME" "${STUB}/web" "$app"
-    cp -r "${BATS_TEST_DIRNAME}"/../{d2launcher,d2launcher.desktop,d2launcher.svg,tweaks} "$app/"
+    cp -R "${BATS_TEST_DIRNAME}"/../{d2launcher,d2launcher.desktop,d2launcher.svg,tweaks} "$app/"
 }
 
 # Runs bash code against the launcher's functions as main sets them up: strict,

@@ -711,7 +711,7 @@ missing_mpqs() {
 copy_game() {
     rm -rf "${game}.part"
     mkdir -p "${game%/*}"
-    cp -r --reflink=auto "$1" "${game}.part"
+    cp -R --reflink=auto "$1" "${game}.part"
     store_base "${game}.part"
     mv "${game}.part" "$game"
 }

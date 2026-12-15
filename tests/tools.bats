@@ -12,7 +12,7 @@ setup() {
 publish_release() {
     local release="${BATS_TEST_TMPDIR}/release/d2launcher-9.9.9" sum
     mkdir -p "${release}/tweaks"
-    cp -r "${app}"/{d2launcher,d2launcher.desktop,d2launcher.svg} "$release/"
+    cp -R "${app}"/{d2launcher,d2launcher.desktop,d2launcher.svg} "$release/"
     sed -i "s/^VERSION='{{VERSION}}'$/VERSION='9.9.9'/" "${release}/d2launcher"
     printf 'echo new\n' >"${release}/tweaks/new.sh"
     tar -czf "${BATS_TEST_TMPDIR}/release.tar.gz" -C "${BATS_TEST_TMPDIR}/release" d2launcher-9.9.9
