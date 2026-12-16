@@ -36,7 +36,7 @@
 
 ### Arch Linux
 
-From the **[AUR](https://aur.archlinux.org/packages/d2launcher)**:
+Install D2Launcher from the **[AUR](https://aur.archlinux.org/packages/d2launcher)** with paru or yay:
 
 ```sh
 paru -S d2launcher
@@ -58,7 +58,7 @@ Unpack the newest **[➜ release](https://github.com/murkl/d2launcher/releases/l
 
 ## First Start
 
-Start **Diablo II** from the app menu and choose the Diablo II folder. D2Launcher copies it and sets up Wine and Median XL. Then **Play** starts the game.
+Start **Diablo II** from the app menu and choose the Diablo II folder. D2Launcher copies it and sets up Wine and Median XL. Then start the game with **Play**.
 
 <br>
 

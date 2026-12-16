@@ -571,7 +571,7 @@ ready_mxl() {
     if [[ $median_xl == false ]]; then
         if [[ ! -f ${game}/d2launcher-patch.sha1 ]]; then
             [[ -n $(installed_tag) ]] || return 0
-            ui_error 'Median XL removal failed\n\nSettings › Repair Game removes it.'
+            ui_error 'Median XL removal failed\n\nRemove it with Settings › Repair Game.'
             return 1
         fi
         ready_base || return 1
