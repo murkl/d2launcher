@@ -4,13 +4,13 @@
 
 Every task runs through `make`.
 
-```
-make deps                    # install what the launcher needs, and the linter
-make run                     # start the launcher against a home in dist/
-make lint                    # check the scripts
-make package VERSION=5.3.0   # build the AUR package and the release tarball for a tag
-make publish                 # push the package to the AUR
-```
+| Command | Does |
+| --- | --- |
+| `make deps` | Install what the launcher needs, and the linter |
+| `make run` | Start the launcher against a home in `dist/` |
+| `make lint` | Check the scripts |
+| `make package VERSION=5.3.0` | Build the AUR package and the release tarball for a tag |
+| `make publish` | Push the package to the AUR |
 
 ## Rules
 
