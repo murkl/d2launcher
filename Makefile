@@ -1,7 +1,7 @@
 SHELL       := bash
 .SHELLFLAGS := -eu -o pipefail -c
 
-.PHONY: all deps run lint install package publish clean
+.PHONY: all deps run lint install uninstall package publish clean
 
 # The tag a release builds.
 VERSION ?=
@@ -36,6 +36,11 @@ install:
 	install -Dm644 src/d2launcher.desktop -t "$(share)/applications"
 	install -Dm644 src/d2launcher.svg -t "$(share)/icons/hicolor/scalable/apps"
 	install -Dm644 LICENSE -t "$(share)/licenses/d2launcher"
+
+uninstall:
+	rm -rf "$(share)/d2launcher" "$(share)/licenses/d2launcher"
+	rm -f "$(DESTDIR)$(PREFIX)/bin/d2launcher" "$(share)/applications/d2launcher.desktop" \
+		"$(share)/icons/hicolor/scalable/apps/d2launcher.svg"
 
 # The AUR package of the pushed tag VERSION. Read back: it answers with VERSION.
 # Its launcher folder becomes the release tarball, which a copy unpacked by hand
