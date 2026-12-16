@@ -4,12 +4,12 @@
 
 <p><b>Median XL</b> for Diablo II on Linux.</p>
 
-**[➜ Reference](REFERENCE.md)**
+**[➜ Reference](REFERENCE.md)** · **[➜ Contributing](CONTRIBUTING.md)**
 
 <p>
   <a href="https://aur.archlinux.org/packages/d2launcher"><img src="https://img.shields.io/aur/version/d2launcher?style=flat-square&label=aur&color=b08d3c" alt="AUR version"></a>
   <a href="https://github.com/murkl/d2launcher/releases/latest"><img src="https://img.shields.io/github/v/release/murkl/d2launcher?style=flat-square&label=release&color=b08d3c" alt="Latest release"></a>
-  <a href="../LICENSE"><img src="https://img.shields.io/github/license/murkl/d2launcher?style=flat-square&color=b08d3c" alt="License"></a>
+  <a href="../LICENSE"><img src="https://img.shields.io/badge/license-MIT-b08d3c?style=flat-square" alt="License"></a>
 </p>
 
 </div>
@@ -30,13 +30,13 @@
 - Repair of the game folder
 - Export and import of the saves
 - Bundled Wine, no 32-bit libraries
-- Runs on any distribution and the Steam Deck
+- Runs on any x86_64 distribution and the Steam Deck
 
 ## Installation
 
 ### Arch Linux
 
-From the **[AUR](https://aur.archlinux.org/packages/d2launcher)**, with paru or yay, on Manjaro and EndeavourOS too:
+From the **[AUR](https://aur.archlinux.org/packages/d2launcher)**:
 
 ```sh
 paru -S d2launcher
@@ -52,13 +52,11 @@ Install what D2Launcher needs. Wine comes with it.
 | Fedora | `sudo dnf install zenity curl jq zip unzip` |
 | openSUSE | `sudo zypper install zenity curl jq zip unzip` |
 
-Other distributions install the same packages.
-
-Unpack the newest **[➜ release](https://github.com/murkl/d2launcher/releases/latest)** and start `d2launcher` in it. It adds itself to the app menu and updates itself under **Settings › Update D2Launcher**.
+Unpack the newest **[➜ release](https://github.com/murkl/d2launcher/releases/latest)** and start `d2launcher` in it. It adds itself to the app menu.
 
 ### Steam Deck
 
-SteamOS brings everything D2Launcher needs. In Desktop Mode, unpack the newest **[➜ release](https://github.com/murkl/d2launcher/releases/latest)** and start `d2launcher` in it. For Game Mode, add **Diablo II** in Steam under **Add a Non-Steam Game**.
+In Desktop Mode, unpack the newest **[➜ release](https://github.com/murkl/d2launcher/releases/latest)** and start `d2launcher` in it. For Game Mode, add **Diablo II** in Steam under **Add a Non-Steam Game**.
 
 ## First Start
 
@@ -66,4 +64,4 @@ Start **Diablo II** from the app menu and choose the Diablo II folder. D2Launche
 
 <br>
 
-<p align="center"><sub>Diablo is a trademark of Blizzard Entertainment, Median XL the work of its team. D2Launcher belongs to neither.</sub></p>
+<p align="center"><sub>Copyright © Moritz Schaal. Licensed under <a href="../LICENSE">MIT</a>. Diablo is a trademark of Blizzard Entertainment, Median XL the work of its team. D2Launcher belongs to neither.</sub></p>
