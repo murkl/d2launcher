@@ -1,14 +1,53 @@
 SHELL       := bash
 .SHELLFLAGS := -eu -o pipefail -c
 
-.PHONY: deps run
+.PHONY: all deps run lint install package publish clean
 
-# What the AUR package depends on.
+# The tag a release builds.
+VERSION ?=
+PREFIX  ?= /usr/local
+
+share := $(DESTDIR)$(PREFIX)/share
+
+all: lint
+
+# What the AUR package depends on, and the linter.
 deps:
-	source aur/PKGBUILD && sudo pacman -S --needed --noconfirm "$${depends[@]}"
+	source aur/PKGBUILD && sudo pacman -S --needed --noconfirm "$${depends[@]}" shellcheck
 
-# The launcher against a home in target/, so nothing of yours changes.
+# The launcher against a home in dist/, the real home stays untouched.
 run:
-	mkdir -p target/home
-	HOME="$(CURDIR)/target/home" XDG_CACHE_HOME="$(CURDIR)/target/home/.cache" \
-		XDG_DATA_HOME="$(CURDIR)/target/home/.local/share" src/d2launcher
+	mkdir -p dist/home
+	HOME="$(CURDIR)/dist/home" XDG_CACHE_HOME="$(CURDIR)/dist/home/.cache" \
+		XDG_DATA_HOME="$(CURDIR)/dist/home/.local/share" src/d2launcher
+
+lint:
+	shellcheck src/d2launcher src/tweaks/*.sh aur/*.sh
+
+# The launcher keeps its files beside it, as a copy unpacked by hand does.
+# VERSION, when given, is stamped into it.
+install:
+	install -Dm755 src/d2launcher -t "$(share)/d2launcher"
+	install -Dm644 src/d2launcher.desktop src/d2launcher.svg LICENSE -t "$(share)/d2launcher"
+	install -Dm644 src/tweaks/*.sh -t "$(share)/d2launcher/tweaks"
+	$(if $(VERSION),sed -i "s/^VERSION='{{VERSION}}'$$/VERSION='$(VERSION)'/" "$(share)/d2launcher/d2launcher")
+	install -d "$(DESTDIR)$(PREFIX)/bin"
+	ln -sf "$(PREFIX)/share/d2launcher/d2launcher" "$(DESTDIR)$(PREFIX)/bin/d2launcher"
+	install -Dm644 src/d2launcher.desktop -t "$(share)/applications"
+	install -Dm644 src/d2launcher.svg -t "$(share)/icons/hicolor/scalable/apps"
+	install -Dm644 LICENSE -t "$(share)/licenses/d2launcher"
+
+# The AUR package of the pushed tag VERSION. Read back: it answers with VERSION.
+# Its launcher folder becomes the release tarball, which a copy unpacked by hand
+# updates itself from.
+package:
+	aur/release.sh package "$(VERSION)"
+	test "$$(dist/aur/root/usr/share/d2launcher/d2launcher --version)" = "$(VERSION)"
+	tar --sort=name --owner=0 --group=0 --numeric-owner --transform 's,^d2launcher,d2launcher-$(VERSION),' \
+		-C dist/aur/root/usr/share -cf - d2launcher | gzip -9n >"dist/d2launcher-$(VERSION).tar.gz"
+
+publish:
+	aur/release.sh publish
+
+clean:
+	rm -rf dist

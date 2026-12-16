@@ -1,4 +1,4 @@
-# A version tag publishes the release and pushes the AUR package.
+# A version tag pushes the AUR package and publishes the release.
 
 name: Release
 
@@ -9,8 +9,8 @@ on:
 permissions: {}
 
 jobs:
-  publish:
-    name: Publish
+  release:
+    name: Release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Not pinned: the first step updates every package anyway.
@@ -31,16 +31,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - run: aur/release.sh build "$VERSION"
+      - run: make package VERSION="$VERSION"
 
-      - run: |
-          gh release view "$VERSION" >/dev/null 2>&1 ||
-            gh release create "$VERSION" --verify-tag --latest --title "$VERSION" --generate-notes
-          gh release upload "$VERSION" "target/d2launcher-${VERSION}.tar.gz" --clobber
+      - run: make publish
+        env:
+          AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+
+      # Last, as the steps before run again with the same result.
+      - run: gh release create "$VERSION" --verify-tag --latest --title "$VERSION" --generate-notes "dist/d2launcher-${VERSION}.tar.gz"
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-
-      - run: aur/release.sh push
-        env:
-          AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}

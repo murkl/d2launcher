@@ -4,7 +4,7 @@
 # savegames.
 # docs/REFERENCE.md describes the settings and what lives in ~/.d2launcher.
 
-# Stamped by aur/release.sh for a release.
+# Stamped by make install for a release.
 VERSION='{{VERSION}}'
 
 # Kron4ek's build of Proton's Wine in its WoW64 form: it runs the 32-bit game
@@ -207,8 +207,8 @@ load_settings() {
     edit_settings || exit 1
 }
 
-# The settings in an editor. What you save is checked first, and a mistake opens
-# the editor again with your text.
+# The settings in an editor. A save is checked first, and a mistake opens the
+# editor again with the text.
 edit_settings() {
     local text draft="${run}/settings"
     cp "$conf" "$draft"
@@ -747,7 +747,7 @@ restore_base() {
 }
 
 # D2GL for -3dfx where the game folder lacks a Glide wrapper. Median XL brings
-# one, Diablo II alone does not. Your tweak d2gl wins, as in the Tweaks menu.
+# one, Diablo II alone does not. A custom tweak d2gl wins, as in the Tweaks menu.
 ready_glide() {
     local tweak="${user_tweaks}/d2gl.sh" status=0
     [[ " ${launch_options} " == *' -3dfx '* && ! -f ${game}/glide3x.dll ]] || return 0
@@ -791,8 +791,8 @@ installed_tag() {
 }
 
 # The newest Median XL of the channel, the first one without a question. Before a
-# game you may play the one you have instead, and it starts when the server or
-# the download fails.
+# game the installed one may play instead, and it starts when the server or the
+# download fails.
 newest_mxl() {
     local play="$1" latest installed status=0
     installed="$(installed_tag)"
@@ -875,8 +875,8 @@ sha1() {
     printf '%s' "${line%% *}"
 }
 
-# Puts a version from the store into the game. A file of yours stays unless you
-# replace it, and one that keep names stays in any case.
+# Puts a version from the store into the game. A changed file stays unless
+# Replace is chosen, and one that keep names stays in any case.
 apply_version() {
     local tag="$1" answer own mine=()
     own="$(own_files "$tag")" || return 1
@@ -902,9 +902,10 @@ differing() {
         sed -n "/: FAILED\$/{s///;s/^'\(.*\)'\$/\1/;p}"
 }
 
-# The files of a version the game holds with other content that are yours: changed
-# since the last update, or added by you or a tweak. Diablo II's own files, as the
-# store holds them, and the ones keep names are left out. A first install has none.
+# The files of a version the game holds with other content that are the user's:
+# changed since the last update, or added by hand or a tweak. Diablo II's own
+# files, as the store holds them, and the ones keep names are left out. A first
+# install has none.
 own_files() {
     local list="${patches}/$1.sha1" last="${game}/d2launcher-patch.sha1" name
     local -A from_last=() changed=() base=()
@@ -943,7 +944,7 @@ kept() {
 }
 
 # Writes each file of the version the game lacks or holds with other content,
-# except the ones kept. What it replaces of yours goes into a backup first.
+# except the ones kept. What it replaces of the user's goes into a backup first.
 install_version() {
     local tag="$1" list="${patches}/$1.sha1" sum name own backup
     local -A mine=() changed=() differ=() write=() original=()
@@ -976,7 +977,7 @@ install_version() {
         printf '%s  %s\n' "$sum" "$name"
     done <"$list" >"${run}/read-back"
     # What the last version brought and this one does not goes, or is Diablo II's
-    # again, unless it is yours or kept.
+    # again, unless it is the user's or kept.
     if [[ -f d2launcher-patch.sha1 ]]; then
         while IFS= read -r name; do
             if [[ -n ${changed[$name]:-} ]] || kept "$name"; then
@@ -1003,7 +1004,7 @@ from_store() {
 }
 
 # Takes Median XL out of the game. Each file it brought goes, or is Diablo II's
-# again where it replaced one. One you changed goes into a backup first, one
+# again where it replaced one. A changed one goes into a backup first, one
 # that keep names stays.
 remove_version() {
     local last="${game}/d2launcher-patch.sha1" sum name backup
@@ -1133,9 +1134,9 @@ update_d2stats() {
 
 # --- Tweaks
 
-# The tweaks D2Launcher brings and yours in ~/.d2launcher/tweaks, a script each.
-# Yours win over one of the same name. A tweak shows its script before it runs,
-# and what it printed last after.
+# The tweaks D2Launcher brings and the custom ones in ~/.d2launcher/tweaks, a
+# script each. A custom one wins over one of the same name. A tweak shows its
+# script before it runs, and what it printed last after.
 tweaks_menu() {
     local -A path=()
     local file name rows=() choice output status

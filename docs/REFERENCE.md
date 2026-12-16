@@ -1,18 +1,91 @@
 # Reference
 
+**?** in a menu opens this page at the section of the menu.
+
+## Median XL
+
+**Play** asks the Median XL server for a new version first. **Update** installs it, **Play &lt;version&gt;** starts the installed one. Without a connection or when the download fails, the installed version starts. The first start installs the newest version without a question.
+
+- An update downloads only the files that changed and checks each against the sha1 the server names
+- A file changed since the last update, or added by a tweak or by hand, is listed when the update names it. **Keep Mine** keeps it, **Replace** backs it up and replaces it
+- A file that `keep` names is never listed, replaced or removed. Only a missing one comes back
+- **Median XL › Check for Updates** asks the server at any time
+- **Median XL › Choose Version** installs a stored version, the installed one too. It shows once a version is stored
+- The store keeps the three newest versions and the installed one
+
+## Diablo II Alone
+
+With `median_xl=false`, **Play** takes Median XL out of the game folder and starts Diablo II alone. The files of Diablo II come back from the store. With `median_xl=true`, the newest stored Median XL version comes back, so the setting switches back and forth, offline too.
+
+- Changed Median XL files go into the backup first, the ones `keep` names stay
+- The Median XL menu stays off
+
+## D2Stats
+
+With `d2stats=true`, **Play** starts D2Stats first, then the game through sigma-loader. Both download at their first use. An update keeps the D2Stats settings, notifier rules and sounds.
+
+## Tweaks
+
+A tweak is a script that changes the game folder. It shows its script, and **Install** runs it. D2Launcher brings two:
+
+| Tweak | Installs | Settings |
+| --- | --- | --- |
+| `cnc-ddraw` | The newest cnc-ddraw for `-ddraw` | **Settings › cnc-ddraw Settings**, `ddraw.ini` |
+| `d2gl` | The newest D2GL for `-3dfx`, for Median XL or for Diablo II | Ctrl+O in the game, `d2gl.ini` |
+
+**Play** runs `d2gl` by itself when `-3dfx` finds no `glide3x.dll`, offline from its last download. Without a `d2gl.ini`, D2Launcher starts D2GL in fullscreen with sharp upscaling, Sharpen, FXAA, the HD cursor and Motion Prediction, and skips the intro.
+
+A custom tweak is `~/.d2launcher/tweaks/<name>.sh`, its second line a comment that says what it does. It replaces a tweak of the same name. It runs in a folder of its own, with these variables:
+
+| Variable | Holds |
+| --- | --- |
+| `D2_DIR` | The game folder |
+| `D2_CACHE` | A folder for downloads that stays between runs |
+| `WINEPREFIX` | Wine prefix of the game |
+
+## Saves
+
+The saves of Median XL and Diablo II lie apart:
+
+| Game | Saves |
+| --- | --- |
+| Median XL | `drive_c/users/<user>/AppData/Roaming/MedianXL` in the prefix |
+| Diablo II | `drive_c/users/<user>/Saved Games/Diablo II` in the prefix |
+| Diablo II before 1.14 | `save` in the game folder |
+
+- **Saves › Export** packs the saves into a zip. It shows once there are saves
+- **Saves › Import** unpacks one after it backed up the current saves. Saves of the same name are replaced, the others stay
+
 ## Settings
 
-**Settings › Configuration** opens `~/.d2launcher/d2launcher.conf`. A line is `setting=value` and `#` starts a comment. A setting left out keeps its default.
+An entry shows only where it applies.
+
+| Entry | Does |
+| --- | --- |
+| Configuration | Edits `~/.d2launcher/d2launcher.conf` |
+| Wine Configuration | Opens the Wine configuration of the prefix |
+| cnc-ddraw Settings | Opens the cnc-ddraw settings, after its tweak |
+| Run Program | Runs a Windows program in the prefix |
+| Repair Game | Rebuilds the game folder from the store |
+| Reinstall Wine | Downloads the bundled Wine again |
+| Update D2Launcher | Installs the newest release, in a copy unpacked by hand |
+| Update D2Stats | Brings the newest D2Stats and sigma-loader, with `d2stats=true` |
+
+A copy unpacked by hand shows a notification at the start when a new release is out. **Update D2Launcher** checks it against its sha256 and restarts.
+
+### Configuration
+
+`~/.d2launcher/d2launcher.conf` holds the settings. A line is `setting=value`, a line starting with `#` is a comment, and `~/` stands for the home folder. A setting left out keeps its default. A mistake opens the editor again with its line. An empty file returns to the defaults.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `launch_options` | `-3dfx` | Command line of Diablo II, as in Steam |
 | `channel` | `public` | Median XL channel, `public` or `beta` |
 | `wine` | empty, the bundled Wine | Wine that runs the game, such as `/usr/bin/wine` |
-| `prefix` | `~/.d2launcher/wineprefix` | Wine prefix of the game |
+| `prefix` | `~/.d2launcher/wineprefix` | Wine prefix of the game, an absolute path |
 | `median_xl` | `true` | Median XL on top of Diablo II |
-| `d2stats` | `false` | D2Stats beside Median XL |
-| `keep` | empty | File that Median XL updates leave untouched, such as `ddraw.ini`. One per line |
+| `d2stats` | `false` | D2Stats beside Median XL, requires `median_xl=true` |
+| `keep` | empty | File in the game folder that Median XL updates leave untouched, such as `ddraw.ini`. One per line |
 
 ### Launch Options
 
@@ -35,83 +108,30 @@
 
 ## Wine
 
-The bundled Wine is Proton 11.0-2 in the WoW64 build of Kron4ek, checked against its sha256. It runs the 32-bit game without a 32-bit library, so a Wine of the system is never needed. It needs x86_64 and glibc, so on NixOS, musl systems and ARM `wine` names another Wine. A new version of D2Launcher can bring a new Wine. The first start with it backs up the saves, then updates the prefix.
+The bundled Wine is Proton in the WoW64 build of Kron4ek, checked against its sha256. It needs x86_64 and glibc. Elsewhere `wine` names another Wine. A new bundled Wine backs up the saves at its first use, then updates the prefix.
 
 D2Launcher keeps Wine apart from the system:
 
 - Wine variables of the shell, such as `WINEDLLOVERRIDES`, stay away from the game. What it should get goes into `launch_options`
+- `WINEDLLOVERRIDES` in `launch_options` replaces the one of D2Launcher and needs `ddraw=n,b` for `-ddraw`
 - Windows programs get no menu entries or file types in the desktop
-- `Game.exe` alone sees Windows 7. On a newer one, Diablo II 1.13 asks for its disc
-- The prefix is `~/.d2launcher/wineprefix`, never `~/.wine`
-
-**Settings** opens the Wine configuration and, after its tweak, the cnc-ddraw settings, runs any Windows program in the prefix, and downloads the bundled Wine again.
-
-## Median XL
-
-**Play** asks the Median XL server for a new version first. **Update** installs it, the other button plays the installed version. Without a connection or when the download fails, the installed version starts. The first start installs the newest version without a question.
-
-- An update downloads only the files that changed and checks each against the sha1 the server names
-- A file changed since the last update, or added by a tweak or by hand, stays, unless **Replace** is chosen when the update names it
-- **Replace** backs up these files first
-- A file that `keep` names is never asked for, replaced or removed. Only a missing one comes back
-- **Median XL › Check for Updates** asks the server at any time
-- **Median XL › Choose Version** installs a stored version, the installed one too. It shows once a version is stored
-- The store keeps the three newest versions and the installed one
-
-## Diablo II Alone
-
-With `median_xl=false`, **Play** takes Median XL out of the game folder and starts Diablo II alone. The files of Diablo II come back from the store. With `median_xl=true`, the stored Median XL version comes back, so the setting switches back and forth, offline too.
-
-- Files of yours that Median XL brought go into the backup first, the ones `keep` names stay
-- A game folder copied before the store kept Diablo II asks for the Diablo II folder once
-- D2GL comes along for `-3dfx`, the default, offline from its last download
-- The saves lie in the prefix under `Saved Games/Diablo II`, before 1.14 in the game folder
-- D2Stats and the Median XL menu stay off
-
-## D2Stats
-
-With `d2stats=true`, **Play** starts D2Stats first, then the game through sigma-loader, which D2Stats reads it through. Both download at their first use. **Settings › Update D2Stats** brings the newest of both and keeps the D2Stats settings, notifier rules and sounds.
-
-## Tweaks
-
-A tweak is a script that changes the game folder. It shows its script, and **Install** runs it. D2Launcher brings two:
-
-| Tweak | Installs | Settings |
-| --- | --- | --- |
-| `cnc-ddraw` | The newest cnc-ddraw for `-ddraw` | **Settings › cnc-ddraw Settings**, `ddraw.ini` |
-| `d2gl` | The newest D2GL for `-3dfx`, for Median XL or for Diablo II | Ctrl+O in the game, `d2gl.ini` |
-
-Median XL brings D2GL. **Play** runs `d2gl` by itself when `-3dfx` finds no `glide3x.dll`. Without a `d2gl.ini`, D2Launcher starts D2GL in fullscreen with sharp upscaling, Sharpen, FXAA, the HD cursor and Motion Prediction, and skips the intro.
-
-A custom tweak is `~/.d2launcher/tweaks/<name>.sh`, its second line a comment that says what it does. It replaces a tweak of the same name. It runs in a folder of its own, with these variables:
-
-| Variable | Holds |
-| --- | --- |
-| `D2_DIR` | The game folder |
-| `D2_CACHE` | A folder for downloads that stays between runs |
-| `WINEPREFIX` | Wine prefix of the game |
 
 ## Repair
 
-- The store holds Diablo II as copied. A missing game folder comes back from there
-- **Settings › Repair Game** rebuilds the game folder from the store, with Median XL when it is on. Saves and files in `keep` stay, other changed files go into the backup
-
-## Saves
-
-- **Saves › Export** packs the saves into a zip
-- **Saves › Import** unpacks one, after it backed up the current saves
+- The store holds Diablo II as copied. A missing game folder comes back from there on **Restore**
+- **Settings › Repair Game** rebuilds the game folder from the store, with the installed Median XL when it is on. Saves and files in `keep` stay, other changed files go into the backup
+- Tweaks install again after a repair
 
 ## Log
 
-Each start writes `~/.d2launcher/logs/d2launcher.log`, the four starts before it stay as `d2launcher.log.1` to `.4`. A line holds the time, its source and what happened:
+Each start writes `~/.d2launcher/logs/d2launcher.log`, the four starts before it stay as `d2launcher.log.1` to `.4`. A line holds the time, its source and what happened. The source is `launcher`, `wine`, `game`, `d2stats` or `tweak`:
 
 ```
-2026-10-21 11:15:02  launcher  D2Launcher 5.0.0 on Arch Linux, kernel 7.2.11-zen1-1-zen, zenity 4.2.2
 2026-10-21 11:15:09  launcher  Starting gamemoderun /home/player/.d2launcher/bin/wine/bin/wine Diablo II.exe -3dfx
 2026-10-21 11:15:10  game      0130:err:ole:CoMarshalInterface Failed to marshal the interface
 ```
 
-Wine leaves out its fixme lines, `WINEDEBUG` in `launch_options` sets what it writes. The game writes its own logs into `~/.d2launcher/bin/diablo2`, D2Stats into `~/.d2launcher/bin/d2-stats`.
+Wine leaves out its fixme lines.
 
 ## Files
 
@@ -126,20 +146,17 @@ Wine leaves out its fixme lines, `WINEDEBUG` in `launch_options` sets what it wr
 | `~/.d2launcher/tweaks` | Custom tweaks |
 | `~/.d2launcher/wineprefix` | The Wine prefix with the saves |
 | `~/.d2launcher/backup` | The saves before an import or a new Wine, and the files Replace, Repair or `median_xl=false` set aside, each under its date |
-| `~/.cache/d2launcher` | The downloads of the tweaks |
-
-**Note:** _Copied to another computer, `~/.d2launcher` plays there as before._
+| `~/.cache/d2launcher/tweaks` | The downloads of the tweaks |
+| `~/.local/share/applications/d2launcher.local.desktop` | The menu entry of a copy unpacked by hand |
 
 ## Steam Deck
 
-- In Game Mode, **Diablo II** starts from **Add a Non-Steam Game**, without a compatibility tool
-- The launcher's windows take touch and the trackpads, Steam+X opens the keyboard
-- The game plays with a controller template for keyboard and mouse
+- In Game Mode, **Diablo II** runs without a compatibility tool
 - A Diablo II folder on the microSD card shows up under `/run/media` when choosing the folder
 
 ## Troubleshooting
 
 | Problem | Way Out |
 | --- | --- |
-| Diablo II asks for its disc | Copy every `.mpq` of the discs into `~/.d2launcher/bin/diablo2` |
-| The game shows no picture | The graphics driver lacks OpenGL. The log names what Wine missed |
+| Diablo II asks for its disc | Copy every `.mpq` of the discs into `~/.d2launcher/bin/diablo2` and name each in `keep` |
+| The game shows no picture | Install the OpenGL driver of the graphics card. The log names what Wine missed |
