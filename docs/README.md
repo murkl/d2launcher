@@ -51,12 +51,9 @@ Install what D2Launcher needs. Wine comes with it.
 | Debian, Ubuntu, Linux Mint, Pop!_OS | `sudo apt install zenity curl jq zip unzip` |
 | Fedora | `sudo dnf install zenity curl jq zip unzip` |
 | openSUSE | `sudo zypper install zenity curl jq zip unzip` |
+| Steam Deck | Nothing, SteamOS brings it |
 
-Unpack the newest **[➜ release](https://github.com/murkl/d2launcher/releases/latest)** and start `d2launcher` in it. It adds itself to the app menu.
-
-### Steam Deck
-
-In Desktop Mode, unpack the newest **[➜ release](https://github.com/murkl/d2launcher/releases/latest)** and start `d2launcher` in it. For Game Mode, add **Diablo II** in Steam under **Add a Non-Steam Game**.
+Unpack the newest **[➜ release](https://github.com/murkl/d2launcher/releases/latest)** and start `d2launcher` in it, on the Steam Deck in Desktop Mode. It adds itself to the app menu.
 
 ## First Start
 

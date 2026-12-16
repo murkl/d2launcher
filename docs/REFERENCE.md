@@ -151,7 +151,7 @@ Wine leaves out its fixme lines.
 
 ## Steam Deck
 
-- In Game Mode, **Diablo II** runs without a compatibility tool
+- For Game Mode, add **Diablo II** in Steam under **Add a Non-Steam Game**. It runs without a compatibility tool
 - A Diablo II folder on the microSD card shows up under `/run/media` when choosing the folder
 
 ## Troubleshooting
