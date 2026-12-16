@@ -69,7 +69,7 @@ An entry shows only where it applies.
 | Repair Game | Rebuilds the game folder from the store |
 | Reinstall Wine | Downloads the bundled Wine again |
 | Update D2Launcher | Installs the newest release, in a copy unpacked by hand |
-| Update D2Stats | Brings the newest D2Stats and sigma-loader, with `d2stats=true` |
+| Update D2Stats | Installs the newest D2Stats and sigma-loader, with `d2stats=true` |
 
 A copy unpacked by hand shows a notification at the start when a new release is out. **Update D2Launcher** checks it against its sha256 and restarts.
 
@@ -112,7 +112,7 @@ The bundled Wine is Proton in the WoW64 build of Kron4ek, checked against its sh
 
 D2Launcher keeps Wine apart from the system:
 
-- Wine variables of the shell, such as `WINEDLLOVERRIDES`, stay away from the game. What it should get goes into `launch_options`
+- Wine variables of the shell, such as `WINEDLLOVERRIDES`, stay away from the game. Set the ones it needs in `launch_options`
 - `WINEDLLOVERRIDES` in `launch_options` replaces the one of D2Launcher and needs `ddraw=n,b` for `-ddraw`
 - Windows programs get no menu entries or file types in the desktop
 
@@ -151,7 +151,7 @@ Wine leaves out its fixme lines.
 
 ## Steam Deck
 
-- For Game Mode, add **Diablo II** in Steam under **Add a Non-Steam Game**. It runs without a compatibility tool
+- Add **Diablo II** in Steam under **Add a Non-Steam Game** for Game Mode. It runs without a compatibility tool
 - A Diablo II folder on the microSD card shows up under `/run/media` when choosing the folder
 
 ## Troubleshooting
