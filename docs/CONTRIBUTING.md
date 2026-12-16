@@ -12,6 +12,8 @@ Every task runs through `make`.
 | `make package VERSION=5.3.0` | Build the AUR package and the release tarball for a tag |
 | `make publish` | Push the package to the AUR |
 
+**Note:** _`sudo make install` installs the launcher by hand, `sudo make uninstall` removes it again._
+
 ## Rules
 
 Every change follows these rules.
