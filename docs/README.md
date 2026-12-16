@@ -64,4 +64,4 @@ Start **Diablo II** from the app menu and choose the Diablo II folder. D2Launche
 
 <br>
 
-<p align="center"><sub>Copyright © Moritz Schaal. Licensed under <a href="../LICENSE">MIT</a>. Diablo is a trademark of Blizzard Entertainment, Median XL the work of its team. D2Launcher belongs to neither.</sub></p>
+<p align="center"><sub>Copyright © <a href="https://moritz-schaal.de">Moritz Schaal</a>. Licensed under <a href="../LICENSE">MIT</a>. Diablo is a trademark of Blizzard Entertainment, Median XL the work of its team. D2Launcher belongs to neither.</sub></p>
