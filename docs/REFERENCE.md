@@ -11,13 +11,14 @@
 - A file that `keep` names is never listed, replaced or removed. Only a missing one comes back
 - **Median XL › Check for Updates** asks the server at any time
 - **Median XL › Choose Version** installs a stored version, the installed one too. It shows once a version is stored
-- The store keeps the three newest versions and the installed one
+- The store keeps the three newest versions of each channel and the installed one
 
 ## Diablo II Alone
 
-With `median_xl=false`, **Play** takes Median XL out of the game folder and starts Diablo II alone. The files of Diablo II come back from the store. With `median_xl=true`, the newest stored Median XL version comes back, so the setting switches back and forth, offline too.
+With `median_xl=false`, **Play** takes Median XL out of the game folder and starts Diablo II alone. The files of Diablo II come back from the store. With `median_xl=true`, the newest stored Median XL version of the channel comes back, so the setting switches back and forth, offline too.
 
 - Changed Median XL files go into the backup first, the ones `keep` names stay
+- Files of tweaks that Median XL replaces go into the backup too
 - The Median XL menu stays off
 
 ## Tweaks
@@ -26,13 +27,13 @@ A tweak is a script that changes the game folder. It shows its script, and **Ins
 
 | Tweak | Installs | Settings |
 | --- | --- | --- |
-| `cnc-ddraw` | The newest cnc-ddraw for `-ddraw` | **Settings › cnc-ddraw Settings**, `ddraw.ini` |
-| `d2gl` | The newest D2GL for `-3dfx`, for Diablo II alone | Ctrl+O in the game, `d2gl.ini` |
+| `cnc-ddraw` | cnc-ddraw for `-ddraw` | **Settings › cnc-ddraw Settings**, `ddraw.ini` |
+| `d2gl` | D2GL for `-3dfx`, for Diablo II alone | Ctrl+O in the game, `d2gl.ini` |
 | `d2mxlutils` | D2MXLUtils for Median XL | Its own window, which also updates it |
 | `plugy` | PlugY 14.03 with a shared stash, for Diablo II alone | `PlugY.ini` |
 | `qol-pack` | Will Scarlet's QOL Mod Pack with PlugY and D2GL, for Diablo II 1.13d alone | `qol.ini`, `PlugY.ini`, launch options `-3dfx -direct -txt` |
 
-**Play** runs `d2gl` by itself when `-3dfx` finds no `glide3x.dll`, offline from its last download. Without a `d2gl.ini`, D2Launcher starts D2GL in fullscreen with sharp upscaling, Sharpen, FXAA, the HD cursor and Motion Prediction, and skips the intro. D2GL ignores `-w`. Alt+Enter in the game or `fullscreen=false` in `d2gl.ini` puts it in a window.
+**Play** runs `d2gl` by itself when `-3dfx` finds no `glide3x.dll`, offline once it is downloaded. Without a `d2gl.ini`, D2Launcher starts D2GL in fullscreen with sharp upscaling, Sharpen, FXAA, the HD cursor and Motion Prediction, and skips the intro. D2GL ignores `-w`. Alt+Enter in the game or `fullscreen=false` in `d2gl.ini` puts it in a window.
 
 `plugy` opens the patcher of PlugY, and **Yes** installs it.
 
@@ -58,6 +59,8 @@ A tweak installs a tested version. `tweak_env` sets another:
 
 | Variable | Tweak | Holds |
 | --- | --- | --- |
+| `CNC_DDRAW_VERSION` | `cnc-ddraw` | A [release](https://github.com/FunkyFr3sh/cnc-ddraw/releases), such as `v7.1.0.0` |
+| `D2GL_VERSION` | `d2gl` | A [release](https://github.com/bayaraa/d2gl/releases), such as `v1.3.3` |
 | `D2MXLUTILS_VERSION` | `d2mxlutils` | A [release](https://github.com/synonymouse/D2MXLUtils/releases), such as `v1.27.8` |
 | `QOL_COMMIT` | `qol-pack` | The full hash of a [commit](https://github.com/whipowill/d2-plugy-qol/commits/master) |
 
@@ -105,18 +108,18 @@ A copy unpacked by hand shows a notification at the start when a new release is 
 
 ### Configuration
 
-`~/.d2launcher/d2launcher.conf` holds the settings. A line is `setting=value`, a line starting with `#` is a comment, and `~/` stands for the home folder. A setting left out keeps its default. A mistake opens the editor again with its line. An empty file returns to the defaults.
+`~/.d2launcher/d2launcher.conf` holds the settings. A line is `setting=value`, a line starting with `#` is a comment, and `~/` stands for the home folder. A setting left out or empty keeps its default, `launch_options=%command%` starts the game without options. A mistake opens the editor again with its line. An empty file returns to the defaults.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `launch_options` | `-3dfx` | Command line of Diablo II, as in Steam |
-| `channel` | `public` | Median XL channel, `public` or `beta` |
 | `wine` | empty, the bundled Wine | Wine that runs the game, such as `/usr/bin/wine` |
 | `wine_version` | empty, `proton-11.0-3` | Release of [Kron4ek's Wine-Builds](https://github.com/Kron4ek/Wine-Builds/releases) for the bundled Wine, such as `11.23` |
 | `prefix` | `~/.d2launcher/wineprefix` | Wine prefix of the game, an absolute path |
 | `median_xl` | `true` | Median XL on top of Diablo II |
+| `channel` | `public` | Median XL channel, `public` or `beta` |
 | `keep` | empty | File in the game folder that Median XL updates leave untouched, such as `ddraw.ini`. One per line |
-| `tweak_env` | empty | Variable for the tweaks, such as `QOL_COMMIT=<commit>`. One per line |
+| `tweak_env` | empty, the tested versions | Another version of a tweak, such as `D2GL_VERSION=v1.3.3`. One per line, [all names](#versions) |
 
 ### Launch Options
 
@@ -138,7 +141,7 @@ A copy unpacked by hand shows a notification at the start when a new release is 
 
 ## Wine
 
-The bundled Wine is Proton in the WoW64 build of Kron4ek. It needs x86_64 and glibc. Elsewhere `wine` names another Wine. `wine_version` names another release of Kron4ek. D2Launcher checks the tested one against its sha256 and its version, another against the sha256 its release lists. A new bundled Wine backs up the saves at its first use, then updates the prefix.
+The bundled Wine is Proton in the WoW64 build of Kron4ek. It needs x86_64 and glibc. Elsewhere `wine` names another Wine. `wine_version` names another release of Kron4ek. D2Launcher checks the tested one against its sha256 and its version, another against the sha256 its release lists. Another Wine backs up the saves at its first use, then updates the prefix and takes the saves along.
 
 D2Launcher keeps Wine apart from the system:
 

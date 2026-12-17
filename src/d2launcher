@@ -62,24 +62,21 @@ defaults() {
     tweak_env=()
 }
 
-# What a first start writes: every setting at its default.
+# What a first start writes: every setting at its default, or commented out with
+# an example where the default is empty.
 settings_template() {
-    cat <<'EOF'
+    cat <<EOF
 # D2Launcher settings
 # https://github.com/murkl/d2launcher/blob/main/docs/REFERENCE.md#settings
 
 # Command line of Diablo II, as in Steam. %command% stands for the game.
 launch_options=-3dfx
 
-# Median XL channel, public or beta.
-channel=public
+# Wine that runs the game. Without it, the bundled Wine.
+#wine=/usr/bin/wine
 
-# Wine that runs the game, such as /usr/bin/wine. Empty uses the bundled Wine.
-wine=
-
-# Release of Kron4ek's Wine-Builds for the bundled Wine, such as proton-11.0-3.
-# Empty uses the tested one.
-wine_version=
+# Release of Kron4ek's Wine-Builds for the bundled Wine. Without it, the tested one.
+#wine_version=${WINE_TAG}
 
 # Wine prefix of the game.
 prefix=~/.d2launcher/wineprefix
@@ -87,19 +84,29 @@ prefix=~/.d2launcher/wineprefix
 # Median XL on top of Diablo II. With false, Play starts plain Diablo II.
 median_xl=true
 
-# File that Median XL updates leave untouched, such as ddraw.ini. One per line.
-keep=
+# Median XL channel, public or beta.
+channel=public
 
-# Variable for the tweaks, such as QOL_COMMIT=<commit>. One per line.
-tweak_env=
+# File that Median XL updates leave untouched. One per line.
+#keep=ddraw.ini
+
+# Version of a tweak. Without it, the tested one.
 EOF
+    tweak_examples
+}
+
+# A commented setting per tweak with a tested version, both read from its script.
+tweak_examples() {
+    awk '/^tested=/ { tested = substr($0, 8) }
+        match($0, /[A-Z0-9_]+:-[$]tested/) { print "#tweak_env=" substr($0, RSTART, RLENGTH - 9) "=" tested }' \
+        "${dir}"/tweaks/*.sh
 }
 
 # Reads a settings file over the defaults and puts its values in force with the
 # game folder they choose. A mistake leaves the values as they were and is in
 # problem, with its line.
 read_settings() {
-    local n=0 line key value program launch_options channel wine wine_version prefix median_xl keep tweak_env
+    local n=0 line key value launch_options channel wine wine_version prefix median_xl keep tweak_env
     defaults
     while IFS= read -r line || [[ -n $line ]]; do
         n=$((n + 1))
@@ -121,19 +128,14 @@ read_settings() {
                 return 1
                 ;;
             esac
-            program="$(launch_program "$value")"
-            if [[ -n $program ]] && ! command -v "$program" >/dev/null; then
-                problem="Line ${n}: ${program} not installed."
-                return 1
-            fi
-            launch_options="$value"
+            launch_options="${value:-$launch_options}"
             ;;
         channel)
-            if [[ $value != public && $value != beta ]]; then
+            if [[ -n $value && $value != public && $value != beta ]]; then
                 problem="Line ${n}: channel is public or beta."
                 return 1
             fi
-            channel="$value"
+            channel="${value:-$channel}"
             ;;
         wine)
             if [[ -n $value ]] && ! type -P "$value" >/dev/null; then
@@ -159,11 +161,11 @@ read_settings() {
             prefix="${value:-${home}/wineprefix}"
             ;;
         median_xl)
-            if [[ $value != true && $value != false ]]; then
+            if [[ -n $value && $value != true && $value != false ]]; then
                 problem="Line ${n}: median_xl is true or false."
                 return 1
             fi
-            median_xl="$value"
+            median_xl="${value:-$median_xl}"
             ;;
         keep)
             if [[ -n $value && ! $value =~ ^${FILE_NAME}$ ]]; then
@@ -174,7 +176,7 @@ read_settings() {
             ;;
         tweak_env)
             if [[ -n $value && ! $value =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
-                problem="Line ${n}: tweak_env is NAME=value, such as QOL_COMMIT=<commit>."
+                problem="Line ${n}: tweak_env is NAME=value, such as D2GL_VERSION=v1.3.3."
                 return 1
             fi
             case ${value%%=*} in
@@ -186,7 +188,7 @@ read_settings() {
             [[ -z $value ]] || tweak_env+=("$value")
             ;;
         *)
-            problem="Line ${n}: unknown setting ${key}. Settings: launch_options, channel, wine, wine_version, prefix, median_xl, keep, tweak_env."
+            problem="Line ${n}: unknown setting ${key}. Settings: launch_options, wine, wine_version, prefix, median_xl, channel, keep, tweak_env."
             return 1
             ;;
         esac
@@ -481,8 +483,39 @@ with_wine() {
 # The prefix set up or updated, within five minutes. Wine Mono and Gecko stay
 # out: their installers wait for a click in a window, and Median XL needs neither.
 setup_prefix() {
+    mkdir -p "$prefix"
     with_wine WINEDLLOVERRIDES="${WINE_OVERRIDES};mscoree=d;mshtml=d" timeout 300 "$wine" wineboot "$1" 2>&1 |
         log_stream wine
+    # The registry is on disk once wineserver ends.
+    with_wine timeout 60 "${wine%/*}/wineserver" -w
+    move_saves
+    "$wine" --version >"${prefix}/d2launcher.wine.part"
+    mv -f "${prefix}/d2launcher.wine.part" "${prefix}/d2launcher.wine"
+}
+
+# Whether the prefix was set up to the end by the Wine in use.
+prefix_current() {
+    [[ -f ${prefix}/system.reg && "$(cat "${prefix}/d2launcher.wine" 2>/dev/null)" == "$("$wine" --version 2>/dev/null)" ]]
+}
+
+# Proton's Wine runs as steamuser, others as the login. The saves another user
+# of the prefix holds go to the one in use, which has none yet.
+move_saves() {
+    local user folder from to
+    user="$(wine_user)"
+    for folder in AppData/Roaming/MedianXL 'Saved Games/Diablo II'; do
+        to="${prefix}/drive_c/users/${user}/${folder}"
+        ! has_files "$to" || continue
+        for from in "${prefix}"/drive_c/users/*/"$folder"; do
+            [[ $from != "$to" ]] || continue
+            has_files "$from" || continue
+            mkdir -p "${to%/*}"
+            rm -rf "$to"
+            mv "$from" "$to"
+            log "Saves moved from ${from} to ${to}"
+            break
+        done
+    done
 }
 
 # A Wine program, its output in the log.
@@ -491,27 +524,24 @@ run_wine() {
 }
 
 # Wine, its prefix, and the save folder of Median XL. A bundled Wine of another
-# release than wine_version is replaced. The savegames go into the backup folder
-# first, then the new Wine updates the prefix.
+# release than wine_version is replaced. Before another Wine than the last one
+# updates the prefix, the savegames go into the backup folder.
 ready_wine() {
-    local replaced=false
+    local action=(--init 'Setting up Wine' 'Wine prefix setup failed')
     if [[ $wine == "${wine_home}/bin/wine" ]] && ! wine_current; then
-        [[ ! -x $wine ]] || replaced=true
+        step 'Downloading Wine' 'Wine installation failed' install_wine || return 1
+    fi
+    if ! prefix_current; then
         if has_saves; then
             step 'Backing up the saves' 'Saves backup failed' \
                 zip_saves "$(saves_backup)" || return 1
         fi
-        step 'Downloading Wine' 'Wine installation failed' install_wine || return 1
-    fi
-    if [[ ! -f ${prefix}/system.reg ]]; then
-        if ! step --no-cancel 'Setting up Wine' 'Wine prefix setup failed' setup_prefix --init; then
+        [[ ! -f ${prefix}/system.reg ]] ||
+            action=(--update 'Updating the Wine prefix' 'Wine prefix update failed')
+        if ! step --no-cancel "${action[@]:1}" setup_prefix "${action[0]}"; then
             with_wine "${wine%/*}/wineserver" -k || true
             return 1
         fi
-    elif "$replaced" &&
-        ! step --no-cancel 'Updating the Wine prefix' 'Wine prefix update failed' setup_prefix --update; then
-        with_wine "${wine%/*}/wineserver" -k || true
-        return 1
     fi
     if ! game_on_win7; then
         ui_error "Windows version setup failed\n\n$(log_hint)"
@@ -570,20 +600,30 @@ install_wine() {
 # 1.14, which still has a D2Client.dll, keeps them in the game folder.
 saves() {
     local user
+    user="$(wine_user)"
     if [[ $median_xl == false && -f ${game}/D2Client.dll ]]; then
         printf '%s/save' "$game"
         return 0
     fi
-    user="$(sed -n 's/^"AppData"="C:\\\\users\\\\\([^\\]*\)\\\\AppData\\\\Roaming"$/\1/p' "${prefix}/user.reg" 2>/dev/null)" || true
     if [[ $median_xl == true ]]; then
-        printf '%s/drive_c/users/%s/AppData/Roaming/MedianXL' "$prefix" "${user:-${USER}}"
+        printf '%s/drive_c/users/%s/AppData/Roaming/MedianXL' "$prefix" "$user"
     else
-        printf '%s/drive_c/users/%s/Saved Games/Diablo II' "$prefix" "${user:-${USER}}"
+        printf '%s/drive_c/users/%s/Saved Games/Diablo II' "$prefix" "$user"
     fi
 }
 
+wine_user() {
+    local user
+    user="$(sed -n 's/^"AppData"="C:\\\\users\\\\\([^\\]*\)\\\\AppData\\\\Roaming"$/\1/p' "${prefix}/user.reg" 2>/dev/null)" || true
+    printf '%s' "${user:-$(id -un)}"
+}
+
 has_saves() {
-    [[ -n $(find "$(saves)" -type f -print -quit 2>/dev/null) ]]
+    has_files "$(saves)"
+}
+
+has_files() {
+    [[ -n $(find "$1" -type f -print -quit 2>/dev/null) ]]
 }
 
 run_program() {
@@ -607,8 +647,9 @@ ready() {
     ready_game && ready_wine && ready_mxl && ready_glide && seed_d2gl
 }
 
-# With median_xl on, the version in the store comes in first, so Play works
-# offline, then the newest. Off, Median XL comes out of the game folder.
+# With median_xl on, the channel's newest version in the store comes in first,
+# so Play works offline, then the newest of the server. Off, Median XL comes out
+# of the game folder.
 ready_mxl() {
     local tags=()
     if [[ $median_xl == false ]]; then
@@ -622,7 +663,7 @@ ready_mxl() {
         notify 'Median XL removed'
         return 0
     fi
-    mapfile -t tags < <(versions)
+    mapfile -t tags < <(versions "$channel")
     [[ -n $(installed_tag) || ${#tags[@]} -eq 0 ]] || apply_version "${tags[0]}" || return 1
     newest_mxl true
 }
@@ -640,7 +681,12 @@ start_game() {
 # %command% stands for the game, without it the options are its arguments. A
 # game that fails within ten seconds did not start.
 launch() {
-    local command=("$wine" "$1") options argv=() token found=false started=$SECONDS status=0
+    local command=("$wine" "$1") options argv=() token found=false started=$SECONDS status=0 program
+    program="$(launch_program "$launch_options")"
+    if [[ -n $program ]] && ! command -v "$program" >/dev/null; then
+        ui_error "$(esc "$program") not found\n\nInstall it or change launch_options in Settings › Configuration."
+        return 1
+    fi
     read -ra options <<<"$launch_options"
     for token in "${options[@]}"; do
         [[ $token != \~/* ]] || token="${HOME}/${token#\~/}"
@@ -664,6 +710,8 @@ launch() {
 # The game folder. A first start builds it from Diablo II in the store or copies
 # an installation.
 ready_game() {
+    # A repair cut off between its two moves left the folder in .old.
+    [[ -d $game || ! -d ${game}.old ]] || mv "${game}.old" "$game"
     [[ ! -d $game ]] || return 0
     if [[ -f $base_list ]] &&
         ui_ask 'Restore Diablo II?' --ok-label=Restore --cancel-label='Choose a Folder'; then
@@ -712,6 +760,11 @@ choose_game() {
         --ok-label='Use Anyway' --cancel-label=Back --default-cancel; then
         return 1
     fi
+    if find "$from" -maxdepth 1 -printf '%f\n' | with_mxl &&
+        ! ui_ask 'Use the folder anyway?\n\nIt contains Median XL. Diablo II alone needs a folder without it.' \
+            --ok-label='Use Anyway' --cancel-label=Back --default-cancel; then
+        return 1
+    fi
     need="$(du -sb "$from" | cut -f1)"
     need=$((need * copies + extra))
     free="$(df --output=avail -B1 "$home" | tail -n 1)"
@@ -749,7 +802,8 @@ missing_mpqs() {
 copy_game() {
     rm -rf "${game}.part"
     mkdir -p "${game%/*}"
-    cp -R --reflink=auto "$1" "${game}.part"
+    # A read-only source would leave a game folder nothing can be installed into.
+    cp -R --no-preserve=mode --reflink=auto "$1" "${game}.part"
     store_base "${game}.part"
     mv "${game}.part" "$game"
 }
@@ -914,12 +968,15 @@ sha1() {
 }
 
 # Puts a version from the store into the game. A changed file stays unless
-# Replace is chosen, and one that keep names stays in any case.
+# Replace is chosen, and one that keep names stays in any case. Where Median XL
+# is not installed, its files replace the ones of tweaks, which go into a backup.
 apply_version() {
     local tag="$1" answer own mine=()
     own="$(own_files "$tag")" || return 1
     [[ -z $own ]] || mapfile -t mine <<<"$own"
-    if ((${#mine[@]})); then
+    if [[ ! -f ${game}/d2launcher-patch.sha1 ]]; then
+        mine=()
+    elif ((${#mine[@]})); then
         answer="$(ui_ask "Keep changed files?\n\n<tt>$(esc "$own")</tt>\n\nThey differ from Median XL ${tag}. Replace backs them up first." \
             --ok-label='Keep Mine' --extra-button=Replace --cancel-label=Cancel)" && answer=Keep || true
         case $answer in
@@ -942,33 +999,34 @@ differing() {
 
 # The files of a version the game holds with other content that are the user's:
 # changed since the last update, or added by hand or a tweak. Diablo II's own
-# files, as the store holds them, and the ones keep names are left out. A first
-# install has none.
+# files, as the store holds them, and the ones keep names are left out.
 own_files() {
-    local list="${patches}/$1.sha1" last="${game}/d2launcher-patch.sha1" name
+    local list="${patches}/$1.sha1" last="${game}/d2launcher-patch.sha1" sum name
     local -A from_last=() changed=() base=()
-    [[ -f $last ]] || return 0
-    while IFS= read -r name; do from_last[$name]=1; done < <(cut -c43- "$last")
-    while IFS= read -r name; do changed[$name]=1; done < <(differing "$last")
-    while IFS= read -r name; do base[$name]=1; done < <(game_files)
+    if [[ -f $last ]]; then
+        while IFS= read -r name; do from_last[$name]=1; done < <(cut -c43- "$last")
+        while IFS= read -r name; do changed[$name]=1; done < <(differing "$last")
+    fi
+    while read -r sum name; do base[$name]=$sum; done < <(game_files)
     while IFS= read -r name; do
         ! kept "$name" || continue
         if [[ -n ${from_last[$name]:-} ]]; then
             [[ -n ${changed[$name]:-} ]] || continue
         else
-            [[ -z ${base[$name]:-} ]] || continue
+            [[ ${base[$name]:-} != - && "$(sha1 "${game}/${name}")" != "${base[$name]:-}" ]] || continue
         fi
         printf '%s\n' "$name"
     done < <(differing "$list")
 }
 
-# The files of Diablo II as it was copied. A game folder copied up to 5.1
-# without one in the store has their names in d2launcher-game.list.
+# The files of Diablo II as it was copied, each after its sha1. A game folder
+# copied up to 5.1 without one in the store has their names alone in
+# d2launcher-game.list, here after a dash.
 game_files() {
     if [[ -f $base_list ]]; then
-        cut -c43- "$base_list"
+        cat "$base_list"
     elif [[ -f ${game}/d2launcher-game.list ]]; then
-        cat "${game}/d2launcher-game.list"
+        sed 's/^/- /' "${game}/d2launcher-game.list"
     fi
 }
 
@@ -1069,24 +1127,31 @@ remove_version() {
     rm -f d2launcher-patch.version d2launcher-patch.sha1
 }
 
-# The versions in the store, newest first.
+# The versions in the store, newest first, all or those of a channel. The
+# server starts the name of a beta with BETA-.
 versions() {
-    local list
+    local list tag of
     for list in "${patches}"/*.sha1; do
-        list="${list##*/}"
-        printf '%s\n' "${list%.sha1}"
+        tag="${list##*/}"
+        tag="${tag%.sha1}"
+        of=public
+        [[ $tag != BETA-* ]] || of=beta
+        [[ ${1:-$of} != "$of" ]] || printf '%s\n' "$tag"
     done | sort -rV
 }
 
-# The three newest versions stay in the store, and the installed one, each with
-# its files.
+# The three newest versions of each channel stay in the store, and the installed
+# one, each with its files.
 prune_store() {
-    local tag installed name n=0
+    local tag installed name of n
     installed="$(installed_tag)"
-    while IFS= read -r tag; do
-        n=$((n + 1))
-        ((n <= 3)) || [[ $tag == "$installed" ]] || rm -f "${patches}/${tag}.sha1"
-    done < <(versions)
+    for of in public beta; do
+        n=0
+        while IFS= read -r tag; do
+            n=$((n + 1))
+            ((n <= 3)) || [[ $tag == "$installed" ]] || rm -f "${patches}/${tag}.sha1"
+        done < <(versions "$of")
+    done
     while IFS= read -r name; do
         rm -f "${patches}/files/${name}"
     done < <(comm -23 <(find "${patches}/files" -type f -printf '%f\n' | sort) \
@@ -1183,15 +1248,17 @@ repair_game() {
 
 # The game folder as Diablo II from the store, with the installed Median XL when
 # it is on, built and read back beside the old one. Saves before 1.14 and the
-# files keep names come along, any other file that differs goes into a backup.
-# A repair cut off between the two moves finds the old folder in .old.
+# files keep names come along, any other file that differs goes into a backup
+# before the old folder goes.
 repair_folder() {
     local part="${game}.part" old="${game}.old" list="${run}/repair.sha1" tag mxl='' sum name backup
     local -A sums=()
-    [[ -d $game || ! -d $old ]] || mv "$old" "$game"
+    backup="${backups}/repair-$(date +%Y%m%d-%H%M%S)"
     tag="$(installed_tag)"
     [[ $median_xl == false || -z $tag || ! -f ${patches}/${tag}.sha1 ]] || mxl="${patches}/${tag}.sha1"
-    rm -rf "$part" "$old"
+    # An .old that is still there may hold files no backup has.
+    [[ ! -d $old ]] || mv "$old" "${backup}-old"
+    rm -rf "$part"
     mkdir -p "$part"
     while read -r sum name; do sums[$name]=$sum; done < <(cat "$base_list" ${mxl:+"$mxl"})
     for name in "${!sums[@]}"; do
@@ -1207,15 +1274,14 @@ repair_folder() {
     for name in "$game"/*; do
         [[ ! -f $name ]] || ! kept "${name##*/}" || cp -a "$name" "${part}/"
     done
-    mv "$game" "$old"
-    mv "$part" "$game"
-    backup="${backups}/repair-$(date +%Y%m%d-%H%M%S)"
     while IFS= read -r -d '' name; do
         [[ $name != save/* ]] || continue
-        ! cmp -s "${old}/${name}" "${game}/${name}" || continue
+        ! cmp -s "${game}/${name}" "${part}/${name}" || continue
         mkdir -p "$(dirname "${backup}/${name}")"
-        cp -a "${old}/${name}" "${backup}/${name}"
-    done < <(cd "$old" && find . -type f -printf '%P\0')
+        cp -a "${game}/${name}" "${backup}/${name}"
+    done < <(cd "$game" && find . -type f -printf '%P\0')
+    mv "$game" "$old"
+    mv "$part" "$game"
     rm -rf "$old"
 }
 
@@ -1482,18 +1548,19 @@ migrate() {
 }
 
 # A setting a newer D2Launcher brings goes with its comment to the end of a file
-# that lacks it.
+# that lacks it. One commented out is there.
 migrate_new_settings() {
     local block key text=''
     [[ -f $conf ]] || return 0
     while IFS= read -r -d '' block; do
         key="${block##*$'\n'}"
+        key="${key#\#}"
         key="${key%%=*}"
-        if ! grep -qE "^[[:space:]]*${key}=" "$conf"; then
+        if ! grep -qE "^[[:space:]]*#?${key}=" "$conf"; then
             text+=$'\n'"${block}"$'\n'
             log "Settings: ${key} added"
         fi
-    done < <(settings_template | awk -v RS= -v ORS='\0' '{ n = split($0, l, "\n") } l[n] ~ /^[a-z_]+=/')
+    done < <(settings_template | awk -v RS= -v ORS='\0' '{ n = split($0, l, "\n") } l[n] ~ /^#?[a-z_]+=/')
     [[ -n $text ]] || return 0
     { cat "$conf" && printf '%s' "$text"; } >"${conf}.part"
     mv -f "${conf}.part" "$conf"
@@ -1678,7 +1745,7 @@ set_setting() {
     local file="$1" key="$2" value="$3" default="$4" line text=''
     [[ -n $value && $value != "$default" ]] || return 0
     while IFS= read -r line; do
-        [[ $line != "${key}="* ]] || line="${key}=${value}"
+        [[ $line != "${key}="* && $line != "#${key}="* ]] || line="${key}=${value}"
         text+="${line}"$'\n'
     done <"$file"
     printf '%s' "$text" >"$file"

@@ -25,11 +25,13 @@ jobs:
       # signed with.
       - run: |
           pacman -Sy --needed --noconfirm archlinux-keyring
-          pacman -Su --needed --noconfirm git openssh github-cli
+          pacman -Su --needed --noconfirm git openssh github-cli shellcheck
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+
+      - run: make lint
 
       - run: make package VERSION="$VERSION"
 
