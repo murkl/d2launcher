@@ -32,15 +32,27 @@ A tweak is a script that changes the game folder. It shows its script, and **Ins
 | `plugy` | PlugY 14.03 with a shared stash, for Diablo II alone | `PlugY.ini` |
 | `qol-pack` | Will Scarlet's QOL Mod Pack with PlugY and D2GL, for Diablo II 1.13d alone | `qol.ini`, `PlugY.ini`, launch options `-3dfx -direct -txt` |
 
-**Play** runs `d2gl` by itself when `-3dfx` finds no `glide3x.dll`, offline from its last download. Without a `d2gl.ini`, D2Launcher starts D2GL in fullscreen with sharp upscaling, Sharpen, FXAA, the HD cursor and Motion Prediction, and skips the intro.
+**Play** runs `d2gl` by itself when `-3dfx` finds no `glide3x.dll`, offline from its last download. Without a `d2gl.ini`, D2Launcher starts D2GL in fullscreen with sharp upscaling, Sharpen, FXAA, the HD cursor and Motion Prediction, and skips the intro. D2GL ignores `-w`. Alt+Enter in the game or `fullscreen=false` in `d2gl.ini` puts it in a window.
 
 `plugy` opens the patcher of PlugY, and **Yes** installs it.
 
-D2MXLUtils starts with the game through the launch options `~/.d2launcher/bin/diablo2/D2MXLUtils/d2mxlutils.sh %command% -3dfx` and requires `kernel.yama.ptrace_scope=0`, which lets every program of the user read the others:
+### D2MXLUtils
+
+`d2mxlutils` installs D2MXLUtils into the game folder. Set these launch options to start it with the game:
+
+```
+~/.d2launcher/bin/diablo2/D2MXLUtils/d2mxlutils.sh %command% -3dfx
+```
+
+It reads the game through ptrace, which `kernel.yama.ptrace_scope=0` allows for every program of the user. Allow it until the next reboot:
 
 ```sh
 sudo sysctl kernel.yama.ptrace_scope=0
 ```
+
+**Note:** _D2MXLUtils reads Median XL under Wine from a release with [PR #20](https://github.com/synonymouse/D2MXLUtils/pull/20). `D2MXLUTILS_VERSION` raises it._
+
+### Versions
 
 A tweak installs a tested version. `tweak_env` sets another:
 
@@ -48,6 +60,8 @@ A tweak installs a tested version. `tweak_env` sets another:
 | --- | --- | --- |
 | `D2MXLUTILS_VERSION` | `d2mxlutils` | A [release](https://github.com/synonymouse/D2MXLUtils/releases), such as `v1.27.8` |
 | `QOL_COMMIT` | `qol-pack` | The full hash of a [commit](https://github.com/whipowill/d2-plugy-qol/commits/master) |
+
+### Custom Tweaks
 
 A custom tweak is `~/.d2launcher/tweaks/<name>.sh`, its second line a comment that says what it does. It replaces a tweak of the same name. It runs in a folder of its own, with these variables:
 
@@ -104,8 +118,6 @@ A copy unpacked by hand shows a notification at the start when a new release is 
 | `keep` | empty | File in the game folder that Median XL updates leave untouched, such as `ddraw.ini`. One per line |
 | `tweak_env` | empty | Variable for the tweaks, such as `QOL_COMMIT=<commit>`. One per line |
 
-D2Launcher checks the tested Wine against its sha256 and its version, another release against the sha256 the release lists.
-
 ### Launch Options
 
 `%command%` stands for the game, as in Steam. Without it, the options are the game's arguments.
@@ -114,7 +126,6 @@ D2Launcher checks the tested Wine against its sha256 and its version, another re
 | --- | --- |
 | `-3dfx` | D2GL, which Median XL brings |
 | `-ddraw` | D2GL over DirectDraw, cnc-ddraw after its tweak |
-| `-3dfx -w` | In a window |
 | `-3dfx -skiptobnet` | At the Median XL login |
 | `-3dfx -ns` | Without sound |
 | `gamemoderun %command% -3dfx` | With GameMode |
@@ -127,7 +138,7 @@ D2Launcher checks the tested Wine against its sha256 and its version, another re
 
 ## Wine
 
-The bundled Wine is Proton in the WoW64 build of Kron4ek, checked against its sha256. It needs x86_64 and glibc. Elsewhere `wine` names another Wine. A new bundled Wine backs up the saves at its first use, then updates the prefix.
+The bundled Wine is Proton in the WoW64 build of Kron4ek. It needs x86_64 and glibc. Elsewhere `wine` names another Wine. `wine_version` names another release of Kron4ek. D2Launcher checks the tested one against its sha256 and its version, another against the sha256 its release lists. A new bundled Wine backs up the saves at its first use, then updates the prefix.
 
 D2Launcher keeps Wine apart from the system:
 

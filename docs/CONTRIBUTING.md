@@ -19,8 +19,9 @@ Every task runs through `make`.
 Every change follows these rules.
 
 - Keep `VERSION='{{VERSION}}'` in `src/d2launcher`. `make install` stamps the version of a release
-- Change `WINE_URL`, `WINE_SHA256` and `WINE_VERSION` in `src/d2launcher` together
+- Change `WINE_TAG`, `WINE_SHA256` and `WINE_VERSION` in `src/d2launcher` together
 - Start a tweak in `src/tweaks/` with a comment line that says what it does
+- Pin each download of a tweak to a tested version with its sha256, and let a variable in `tweak_env` name another
 - Keep a heading in `docs/REFERENCE.md` for each menu, its help button opens it
 
 ## Workflow

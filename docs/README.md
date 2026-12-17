@@ -29,6 +29,7 @@
 - Repair of the game folder
 - Export and import of the saves
 - Bundled Wine, no 32-bit libraries
+- Versions of Wine and tools set in the settings
 - Runs on any x86_64 distribution and the Steam Deck
 
 ## Installation
