@@ -4,7 +4,7 @@
 pkgname=d2launcher
 pkgver={{VERSION}}
 pkgrel=1
-pkgdesc='Median XL for Diablo II on Linux, with Wine and tweaks'
+pkgdesc='Diablo II launcher for Linux, with Median XL, tweaks and Wine'
 # The Wine it downloads is x86_64.
 arch=('x86_64')
 url='https://github.com/murkl/d2launcher'
