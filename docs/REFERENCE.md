@@ -15,15 +15,15 @@
 
 ## Diablo II Alone
 
-With `median_xl=false`, **Play** takes Median XL out of the game folder and starts Diablo II alone. The files of Diablo II come back from the store. With `median_xl=true`, the newest stored Median XL version of the channel comes back, so the setting switches back and forth, offline too.
+With `median_xl=false`, **Play** builds the game folder anew from the store as Diablo II alone and starts it. With `median_xl=true`, it builds it with the newest stored Median XL version of the channel, so the setting switches back and forth, offline too.
 
-- Changed Median XL files go into the backup first, the ones `keep` names stay
-- Files of tweaks that Median XL replaces go into the backup too
+- Saves and files that `keep` names stay, other changed files go into the backup, those of tweaks too
+- Install the tweaks again after a switch
 - The Median XL menu stays off
 
 ## Tweaks
 
-A tweak is a script that changes the game folder. It shows its script, and **Install** runs it. D2Launcher brings five:
+A tweak is a script that changes the game folder. The menu names its game, and one for the other game than `median_xl` chooses does not run. A tweak shows its script, and **Install** runs it. D2Launcher brings five:
 
 | Tweak | Installs | Settings |
 | --- | --- | --- |
@@ -66,7 +66,7 @@ A tweak installs a tested version. `tweak_env` sets another:
 
 ### Custom Tweaks
 
-A custom tweak is `~/.d2launcher/tweaks/<name>.sh`, its second line a comment that says what it does. It replaces a tweak of the same name. It runs in a folder of its own, with these variables:
+A custom tweak is `~/.d2launcher/tweaks/<name>.sh`, its second line a comment that says what it does, its third line `# Game: Median XL` or `# Game: Diablo II` for one game alone. It replaces a tweak of the same name. It runs in a folder of its own, with these variables:
 
 | Variable | Holds |
 | --- | --- |
@@ -153,7 +153,7 @@ D2Launcher keeps Wine apart from the system:
 
 - The store holds Diablo II as copied. A missing game folder comes back from there on **Restore**
 - **Settings › Repair Game** rebuilds the game folder from the store, with the installed Median XL when it is on. Saves and files in `keep` stay, other changed files go into the backup
-- Tweaks install again after a repair
+- Install the tweaks again after a repair
 
 ## Log
 
@@ -177,7 +177,7 @@ Wine leaves out its fixme lines.
 | `~/.d2launcher/patches` | Diablo II and the stored Median XL versions, each file once |
 | `~/.d2launcher/tweaks` | Custom tweaks |
 | `~/.d2launcher/wineprefix` | The Wine prefix with the saves |
-| `~/.d2launcher/backup` | The saves before an import or a new Wine, and the files Replace, Repair or `median_xl=false` set aside, each under its date |
+| `~/.d2launcher/backup` | The saves before an import or a new Wine, and the files Replace, Repair or a switch of `median_xl` set aside, each under its date |
 | `~/.cache/d2launcher/tweaks` | The downloads of the tweaks |
 | `~/.local/share/applications/d2launcher.local.desktop` | The menu entry of a copy unpacked by hand |
 

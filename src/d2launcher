@@ -31,7 +31,9 @@ MPQS=(d2char d2data d2exp d2music d2sfx d2speech d2video d2xmusic d2xtalk d2xvid
 FILE_NAME='[A-Za-z0-9]([A-Za-z0-9._ -]*[A-Za-z0-9._-])?'
 SUM_LINE="^[0-9a-f]{40}  ${FILE_NAME}\$"
 
-# --- Places and settings
+# ////////////////////////////////////////////////////////////////////////////
+# PLACES AND SETTINGS
+# ////////////////////////////////////////////////////////////////////////////
 
 # Where everything lives. A function, so a caller that sources this file sets HOME first.
 places() {
@@ -243,7 +245,9 @@ edit_settings() {
     notify 'Settings saved'
 }
 
-# --- Log
+# ////////////////////////////////////////////////////////////////////////////
+# LOG
+# ////////////////////////////////////////////////////////////////////////////
 
 # A line of the log: the time, where it comes from, what happened. The sources
 # are launcher, wine, game and tweak.
@@ -283,7 +287,9 @@ log_system() {
     log "D2Launcher $(version) on ${os:-an unknown system}, kernel $(uname -r), zenity $(zenity --version 2>/dev/null)"
 }
 
-# --- Interface
+# ////////////////////////////////////////////////////////////////////////////
+# INTERFACE
+# ////////////////////////////////////////////////////////////////////////////
 
 # zenity in the launcher's look, run under the name d2launcher. zenity hands its
 # name to the desktop as the app id of its windows, so they go with the menu
@@ -309,6 +315,12 @@ ui_ask() {
 # the settings and the script of a tweak.
 ui_text() {
     ui --text-info --title="$1" --width=960 --height=680 --font=monospace "${@:2}"
+}
+
+# A file or folder, opened on the folder given. Without one, GNOME opens the last
+# folder used and reports an error where it is gone.
+ui_file() {
+    ui --file-selection --filename="${1%/}/" "${@:2}"
 }
 
 # A list under the versions, its title over the first column, at the size of 4.x.
@@ -443,7 +455,9 @@ open_docs() {
     fi
 }
 
-# --- Wine
+# ////////////////////////////////////////////////////////////////////////////
+# WINE
+# ////////////////////////////////////////////////////////////////////////////
 
 # The Wine in use as the header names it: the bundled one by its release, any
 # other by the version it reports.
@@ -629,7 +643,7 @@ has_files() {
 run_program() {
     local file
     ready_wine || return 0
-    file="$(ui --file-selection --file-filter='Programs | *.exe *.msi')" || return 0
+    file="$(ui_file "$HOME" --file-filter='Programs | *.exe *.msi')" || return 0
     run_wine start /unix "$file" || true
 }
 
@@ -639,32 +653,31 @@ reinstall_wine() {
     notify 'Wine installed'
 }
 
-# --- The game
+# ////////////////////////////////////////////////////////////////////////////
+# THE GAME
+# ////////////////////////////////////////////////////////////////////////////
 
 # Everything a game needs, set up where it is missing: the game folder, Wine,
 # Median XL on or off as median_xl says, and D2GL for -3dfx with its start values.
 ready() {
-    ready_game && ready_wine && ready_mxl && ready_glide && seed_d2gl
+    ready_game && ready_wine && ready_mxl true && ready_glide && seed_d2gl
 }
 
 # With median_xl on, the channel's newest version in the store comes in first,
-# so Play works offline, then the newest of the server. Off, Median XL comes out
-# of the game folder.
+# so Play works offline, then the newest of the server: before a game always,
+# otherwise where none is installed. Off, the game folder is built anew without it.
 ready_mxl() {
-    local tags=()
+    local play="$1" tags=()
     if [[ $median_xl == false ]]; then
-        if [[ ! -f ${game}/d2launcher-patch.sha1 ]]; then
-            [[ -n $(installed_tag) ]] || return 0
-            ui_error 'Median XL removal failed\n\nRemove it with Settings › Repair Game.'
-            return 1
-        fi
+        [[ -n $(installed_tag) ]] || return 0
         ready_base || return 1
-        step --no-cancel 'Removing Median XL' 'Median XL removal failed' remove_version || return 1
+        step --no-cancel 'Removing Median XL' 'Median XL removal failed' build_folder '' || return 1
         notify 'Median XL removed'
         return 0
     fi
     mapfile -t tags < <(versions "$channel")
     [[ -n $(installed_tag) || ${#tags[@]} -eq 0 ]] || apply_version "${tags[0]}" || return 1
+    [[ $play == true || -z $(installed_tag) ]] || return 0
     newest_mxl true
 }
 
@@ -725,6 +738,7 @@ ready_game() {
 # prefix and Median XL with its store about 3 GiB.
 setup_game() {
     local from
+    ui_info 'Choose the Diablo II folder with Lord of Destruction. D2Launcher copies it.'
     choose_game 2 $((3 * 1024 ** 3)) || return 1
     step 'Copying Diablo II' 'Diablo II copy failed' copy_game "$from" || return 1
     notify 'Diablo II set up'
@@ -734,6 +748,7 @@ setup_game() {
 ready_base() {
     local from
     [[ ! -f $base_list ]] || return 0
+    ui_info 'Original Diablo II required\n\nChoose the Diablo II folder with Lord of Destruction once. D2Launcher keeps a copy in its store.'
     choose_game 1 0 || return 1
     step 'Copying Diablo II' 'Diablo II copy failed' store_base "$from"
 }
@@ -743,9 +758,8 @@ ready_base() {
 # is written.
 choose_game() {
     local copies="$1" extra="$2" found missing need free
-    ui_info 'Choose the Diablo II folder with Lord of Destruction. D2Launcher copies it.'
     found="$(find_game)"
-    from="$(ui --file-selection --directory ${found:+"--filename=${found}/"})" || return 1
+    from="$(ui_file "${found:-$HOME}" --directory)" || return 1
     from="${from%/}"
     if [[ ${home}/ == "${from}"/* || ${from}/ == "${home}"/* ]]; then
         ui_error "$(esc "$from") overlaps $(esc "$home")\n\nChoose the Diablo II folder."
@@ -838,13 +852,14 @@ restore_base() {
     mv "$part" "$game"
 }
 
-# D2GL for -3dfx where the game folder lacks a Glide wrapper. Median XL brings
-# one, Diablo II alone does not. A custom tweak d2gl wins, as in the Tweaks menu.
+# D2GL for -3dfx where Diablo II alone lacks a Glide wrapper. Median XL brings
+# its own. The tweak d2gl runs as the Tweaks menu finds it.
 ready_glide() {
-    local tweak="${user_tweaks}/d2gl.sh" status=0
-    [[ " ${launch_options} " == *' -3dfx '* && ! -f ${game}/glide3x.dll ]] || return 0
-    [[ -f $tweak ]] || tweak="${dir}/tweaks/d2gl.sh"
-    run_tweak D2GL "$tweak" || status=$?
+    local -A path=()
+    local status=0
+    [[ $median_xl == false && " ${launch_options} " == *' -3dfx '* && ! -f ${game}/glide3x.dll ]] || return 0
+    tweak_paths
+    run_tweak D2GL "${path[d2gl]}" || status=$?
     ((status == 0)) && return 0
     ((status == 130)) || ui_error "D2GL installation failed\n\n$(log_hint)"
     return 1
@@ -872,7 +887,9 @@ EOF
     log "D2GL: start values in ${game}/d2gl.ini"
 }
 
-# --- Median XL
+# ////////////////////////////////////////////////////////////////////////////
+# MEDIAN XL
+# ////////////////////////////////////////////////////////////////////////////
 
 # The installed Median XL, empty for none. 4.x wrote the name of its zip there,
 # d2launcher-mxl-2.14.6.
@@ -969,14 +986,19 @@ sha1() {
 
 # Puts a version from the store into the game. A changed file stays unless
 # Replace is chosen, and one that keep names stays in any case. Where Median XL
-# is not installed, its files replace the ones of tweaks, which go into a backup.
+# is not installed, the game folder is built anew with it, as Repair does.
 apply_version() {
     local tag="$1" answer own mine=()
+    if [[ ! -f ${game}/d2launcher-patch.sha1 ]]; then
+        ready_base || return 1
+        step --no-cancel "Installing Median XL ${tag}" "Median XL ${tag} installation failed" \
+            build_folder "$tag" || return 1
+        notify "Median XL ${tag} installed"
+        return 0
+    fi
     own="$(own_files "$tag")" || return 1
     [[ -z $own ]] || mapfile -t mine <<<"$own"
-    if [[ ! -f ${game}/d2launcher-patch.sha1 ]]; then
-        mine=()
-    elif ((${#mine[@]})); then
+    if ((${#mine[@]})); then
         answer="$(ui_ask "Keep changed files?\n\n<tt>$(esc "$own")</tt>\n\nThey differ from Median XL ${tag}. Replace backs them up first." \
             --ok-label='Keep Mine' --extra-button=Replace --cancel-label=Cancel)" && answer=Keep || true
         case $answer in
@@ -1003,10 +1025,8 @@ differing() {
 own_files() {
     local list="${patches}/$1.sha1" last="${game}/d2launcher-patch.sha1" sum name
     local -A from_last=() changed=() base=()
-    if [[ -f $last ]]; then
-        while IFS= read -r name; do from_last[$name]=1; done < <(cut -c43- "$last")
-        while IFS= read -r name; do changed[$name]=1; done < <(differing "$last")
-    fi
+    while IFS= read -r name; do from_last[$name]=1; done < <(cut -c43- "$last")
+    while IFS= read -r name; do changed[$name]=1; done < <(differing "$last")
     while read -r sum name; do base[$name]=$sum; done < <(game_files)
     while IFS= read -r name; do
         ! kept "$name" || continue
@@ -1048,9 +1068,7 @@ install_version() {
     for name; do mine[$name]=1; done
     while read -r sum name; do original[$name]=$sum; done < <([[ ! -f $base_list ]] || cat "$base_list")
     own="$(own_files "$tag")"
-    while IFS= read -r name; do changed[$name]=1; done < <(
-        [[ ! -f ${game}/d2launcher-patch.sha1 ]] || differing "${game}/d2launcher-patch.sha1"
-    )
+    while IFS= read -r name; do changed[$name]=1; done < <(differing "${game}/d2launcher-patch.sha1")
     while IFS= read -r name; do differ[$name]=1; done < <(differing "$list")
     cd "$game"
     while read -r sum name; do
@@ -1074,18 +1092,16 @@ install_version() {
     done <"$list" >"${run}/read-back"
     # What the last version brought and this one does not goes, or is Diablo II's
     # again, unless it is the user's or kept.
-    if [[ -f d2launcher-patch.sha1 ]]; then
-        while IFS= read -r name; do
-            if [[ -n ${changed[$name]:-} ]] || kept "$name"; then
-                continue
-            elif [[ -n ${original[$name]:-} ]]; then
-                from_store "${original[$name]}" "$name"
-                printf '%s  %s\n' "${original[$name]}" "$name" >>"${run}/read-back"
-            else
-                rm -f -- "$name"
-            fi
-        done < <(comm -23 <(cut -c43- d2launcher-patch.sha1 | sort) <(cut -c43- "$list" | sort))
-    fi
+    while IFS= read -r name; do
+        if [[ -n ${changed[$name]:-} ]] || kept "$name"; then
+            continue
+        elif [[ -n ${original[$name]:-} ]]; then
+            from_store "${original[$name]}" "$name"
+            printf '%s  %s\n' "${original[$name]}" "$name" >>"${run}/read-back"
+        else
+            rm -f -- "$name"
+        fi
+    done < <(comm -23 <(cut -c43- d2launcher-patch.sha1 | sort) <(cut -c43- "$list" | sort))
     [[ ! -s ${run}/read-back ]] || LC_ALL=C sha1sum -c --quiet "${run}/read-back"
     cp "$list" d2launcher-patch.sha1.part
     mv -f d2launcher-patch.sha1.part d2launcher-patch.sha1
@@ -1097,34 +1113,6 @@ install_version() {
 from_store() {
     cp --reflink=auto "${patches}/files/$1" "$2.part"
     mv -f "$2.part" "$2"
-}
-
-# Takes Median XL out of the game. Each file it brought goes, or is Diablo II's
-# again where it replaced one. A changed one goes into a backup first, one
-# that keep names stays.
-remove_version() {
-    local last="${game}/d2launcher-patch.sha1" sum name backup
-    local -A changed=() original=()
-    while IFS= read -r name; do changed[$name]=1; done < <(differing "$last")
-    while read -r sum name; do original[$name]=$sum; done <"$base_list"
-    backup="${backups}/median-xl-$(date +%Y%m%d-%H%M%S)"
-    : >"${run}/read-back"
-    cd "$game"
-    while read -r sum name; do
-        ! kept "$name" || continue
-        if [[ -n ${changed[$name]:-} && -f $name && "$(sha1 "$name")" != "${original[$name]:-}" ]]; then
-            mkdir -p "$backup"
-            cp -a -- "$name" "${backup}/"
-        fi
-        if [[ -n ${original[$name]:-} ]]; then
-            from_store "${original[$name]}" "$name"
-            printf '%s  %s\n' "${original[$name]}" "$name" >>"${run}/read-back"
-        else
-            rm -f -- "$name"
-        fi
-    done <"$last"
-    [[ ! -s ${run}/read-back ]] || LC_ALL=C sha1sum -c --quiet "${run}/read-back"
-    rm -f d2launcher-patch.version d2launcher-patch.sha1
 }
 
 # The versions in the store, newest first, all or those of a channel. The
@@ -1181,28 +1169,46 @@ choose_version() {
     apply_version "$choice" || true
 }
 
-# --- Tweaks
+# ////////////////////////////////////////////////////////////////////////////
+# TWEAKS
+# ////////////////////////////////////////////////////////////////////////////
 
-# The tweaks D2Launcher brings and the custom ones in ~/.d2launcher/tweaks, a
-# script each. A custom one wins over one of the same name. A tweak shows its
-# script before it runs, and what it printed last after.
+# Every tweak with the game its third line names, both without one. A tweak for
+# the other game than median_xl chooses stops before anything changes. Otherwise
+# it shows its script, runs on a game folder set up for its game, and shows what
+# it printed last.
 tweaks_menu() {
-    local -A path=()
-    local file name rows=() choice output status
-    for file in "${dir}"/tweaks/*.sh "${user_tweaks}"/*.sh; do
-        name="${file##*/}"
-        path[${name%.sh}]="$file"
-    done
+    local -A path=() games=()
+    local name rows=() choice output status current='Diablo II'
+    [[ $median_xl == false ]] || current='Median XL'
+    tweak_paths
     while IFS= read -r name; do
         [[ -n $name ]] || continue
-        rows+=("$name" "$(sed -n '2s/^# //p' "${path[$name]}")")
+        games[$name]="$(sed -n '3s/^# Game: //p' "${path[$name]}")"
+        rows+=("$name" "${games[$name]:-Both}" "$(sed -n '2s/^# //p' "${path[$name]}")")
     done < <(printf '%s\n' "${!path[@]}" | sort)
     while true; do
-        choice="$(ui_menu --column=Tweak Tweaks Back --width=600 --column=Description "${rows[@]}")"
+        choice="$(ui_menu --column=Tweak Tweaks Back --width=600 --column=Game --column=Description "${rows[@]}")"
         [[ -n $choice ]] || return 0
+        case ${games[$choice]} in
+        '' | "$current") ;;
+        'Median XL')
+            ui_error 'Median XL required\n\nSet median_xl=true in Settings › Configuration.'
+            continue
+            ;;
+        'Diablo II')
+            ui_error 'Diablo II required\n\nSet median_xl=false in Settings › Configuration.'
+            continue
+            ;;
+        *)
+            ui_error "Game unknown\n\nLine 3 of $(esc "${path[$choice]}") is # Game: Median XL or # Game: Diablo II."
+            continue
+            ;;
+        esac
         ui_text "$choice" --filename="${path[$choice]}" --ok-label=Install --cancel-label=Back >/dev/null || continue
         ready_game || continue
         ready_wine || continue
+        ready_mxl false || continue
         status=0
         run_tweak "$choice" "${path[$choice]}" || status=$?
         ((status != 130)) || continue
@@ -1214,6 +1220,17 @@ tweaks_menu() {
             output="$(tail -n 12 "${run}/tweak/tweak.log")"
             ui_error "<b>${choice} failed with status ${status}</b>${output:+\n\n<tt>$(esc "$output")</tt>}\n\n$(log_hint)" --width=600
         fi
+    done
+}
+
+# Sets path of the caller to the tweaks D2Launcher brings and the custom ones in
+# ~/.d2launcher/tweaks, a script each by its name. A custom one wins over one of
+# the same name.
+tweak_paths() {
+    local file name
+    for file in "${dir}"/tweaks/*.sh "${user_tweaks}"/*.sh; do
+        name="${file##*/}"
+        path[${name%.sh}]="$file"
     done
 }
 
@@ -1236,26 +1253,32 @@ tweak_job() {
     ) 2>&1 | tee "$2/tweak.log" | log_stream tweak
 }
 
-# --- Repair and saves
+# ////////////////////////////////////////////////////////////////////////////
+# REPAIR AND SAVES
+# ////////////////////////////////////////////////////////////////////////////
 
 repair_game() {
+    local tag back='Diablo II comes'
     ready_base || return 0
-    ui_ask "Repair the game folder?\n\nDiablo II and Median XL come back from the store. Changed files move to $(esc "$backups"). Saves and files in keep stay." \
+    tag="$(installed_tag)"
+    [[ $median_xl == true && -f ${patches}/${tag}.sha1 ]] || tag=''
+    [[ -z $tag ]] || back='Diablo II and Median XL come'
+    ui_ask "Repair the game folder?\n\n${back} back from the store. Changed files move to $(esc "$backups"). Saves and files in keep stay." \
         --ok-label=Repair --cancel-label=Cancel --default-cancel || return 0
-    step --no-cancel 'Repairing Diablo II' 'Repair failed' repair_folder || return 0
+    step --no-cancel 'Repairing Diablo II' 'Repair failed' build_folder "$tag" || return 0
     notify 'Diablo II repaired'
 }
 
-# The game folder as Diablo II from the store, with the installed Median XL when
-# it is on, built and read back beside the old one. Saves before 1.14 and the
-# files keep names come along, any other file that differs goes into a backup
-# before the old folder goes.
-repair_folder() {
-    local part="${game}.part" old="${game}.old" list="${run}/repair.sha1" tag mxl='' sum name backup
-    local -A sums=()
-    backup="${backups}/repair-$(date +%Y%m%d-%H%M%S)"
-    tag="$(installed_tag)"
-    [[ $median_xl == false || -z $tag || ! -f ${patches}/${tag}.sha1 ]] || mxl="${patches}/${tag}.sha1"
+# The game folder as Diablo II from the store, with the Median XL version given,
+# built and read back beside the old one. Saves before 1.14 and the files keep
+# names come along. Any other file that differs goes into a backup before the old
+# folder goes, those of tweaks too, unless the store holds it as it is or
+# D2Launcher wrote it.
+build_folder() {
+    local tag="$1" part="${game}.part" old="${game}.old" list="${run}/build.sha1" mxl='' sum name backup
+    local -A sums=() stored=()
+    backup="${backups}/diablo2-$(date +%Y%m%d-%H%M%S)"
+    [[ -z $tag ]] || mxl="${patches}/${tag}.sha1"
     # An .old that is still there may hold files no backup has.
     [[ ! -d $old ]] || mv "$old" "${backup}-old"
     rm -rf "$part"
@@ -1271,12 +1294,17 @@ repair_folder() {
         printf '%s\n' "$tag" >"${part}/d2launcher-patch.version"
     fi
     [[ ! -d ${game}/save ]] || cp -a "${game}/save" "${part}/save"
+    while read -r sum name; do stored["${sum}  ${name}"]=1; done < <(
+        cat "$base_list"
+        [[ ! -f ${game}/d2launcher-patch.sha1 ]] || cat "${game}/d2launcher-patch.sha1"
+    )
     for name in "$game"/*; do
         [[ ! -f $name ]] || ! kept "${name##*/}" || cp -a "$name" "${part}/"
     done
     while IFS= read -r -d '' name; do
-        [[ $name != save/* ]] || continue
+        [[ $name != save/* && $name != d2launcher-* ]] || continue
         ! cmp -s "${game}/${name}" "${part}/${name}" || continue
+        [[ -z ${stored["$(sha1 "${game}/${name}")  ${name}"]:-} ]] || continue
         mkdir -p "$(dirname "${backup}/${name}")"
         cp -a "${game}/${name}" "${backup}/${name}"
     done < <(cd "$game" && find . -type f -printf '%P\0')
@@ -1309,7 +1337,7 @@ saves_backup() {
 
 export_saves() {
     local folder file
-    folder="$(ui --file-selection --directory)" || return 0
+    folder="$(ui_file "$HOME" --directory)" || return 0
     file="${folder}/$(saves_name)-$(date '+%Y-%m-%d-%H%M').zip"
     step 'Exporting the saves' 'Export failed' zip_saves "$file" || return 0
     ui_info "Saves exported\n\n$(esc "$file")"
@@ -1320,7 +1348,7 @@ export_saves() {
 import_saves() {
     local file saved
     ready_wine || return 0
-    file="$(ui --file-selection --file-filter="Saves | $(saves_name)-*.zip")" || return 0
+    file="$(ui_file "$HOME" --file-filter="Saves | $(saves_name)-*.zip")" || return 0
     if ! unzip -tq "$file" >/dev/null; then
         ui_error "Zip file unreadable\n\n$(esc "$file")"
         return 0
@@ -1342,7 +1370,9 @@ unzip_saves() {
     unzip -qo "$1" -d "$(saves)"
 }
 
-# --- D2Launcher itself
+# ////////////////////////////////////////////////////////////////////////////
+# D2LAUNCHER ITSELF
+# ////////////////////////////////////////////////////////////////////////////
 
 # The version a release stamped. Unstamped, a checkout is a pre-release of the
 # patch after its last release tag, and anything else is unknown.
@@ -1454,7 +1484,9 @@ menu_entry() {
     mv -f "${entry}.part" "$entry"
 }
 
-# --- Menus
+# ////////////////////////////////////////////////////////////////////////////
+# MENUS
+# ////////////////////////////////////////////////////////////////////////////
 
 # Each menu offers only what can run, read again after each action, which may
 # change it. Median XL only when it is on.
@@ -1532,7 +1564,9 @@ saves_menu() {
     done
 }
 
-# --- Migration
+# ////////////////////////////////////////////////////////////////////////////
+# MIGRATION
+# ////////////////////////////////////////////////////////////////////////////
 
 # What older versions left, brought into today's form. Each step reads what is
 # there, so a second run changes nothing.
@@ -1600,8 +1634,8 @@ migrate_d2stats() {
 
 # Up to 5.1 Diablo II alone had a folder of its own, and a backup of each game
 # folder held the files of Diablo II. They go into the store from a backup
-# without Median XL, D2Sigma.dll as in tweaks/d2gl.sh. The second folder goes
-# after a question, its saves before 1.14 into the one that stays.
+# without Median XL. The second folder goes after a question, its saves before
+# 1.14 into the one that stays.
 migrate_vanilla() {
     local vanilla="${game}-vanilla" tar="${backups}/diablo2-vanilla.tar" own="${backups}/diablo2.tar" from work
     if [[ -d $vanilla && ! -d $game ]]; then
@@ -1818,7 +1852,9 @@ store_zip() {
     rm -rf "$work" "$zip"
 }
 
-# --- Start
+# ////////////////////////////////////////////////////////////////////////////
+# START
+# ////////////////////////////////////////////////////////////////////////////
 
 # An unexpected failure. The launcher shows the command and stops, what runs in its
 # background writes it to the log.

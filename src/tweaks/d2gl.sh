@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Installs D2GL of bayaraa for Diablo II alone.
+# Installs D2GL of bayaraa.
+# Game: Diablo II
 set -euo pipefail
 
 fetch() {
-    curl --proto '=https' --proto-redir '=https' -fsSL "$@"
+    curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --connect-timeout 10 \
+        --speed-limit 1024 --speed-time 60 "$@"
 }
 
 # The tested release with the sha256 of its zip. D2GL_VERSION names another,
@@ -12,11 +14,6 @@ tested=v1.3.3
 version="${D2GL_VERSION:-$tested}"
 if [[ ! $version =~ ^[A-Za-z0-9._-]+$ ]]; then
     echo 'D2GL_VERSION is a release, such as v1.3.3.' >&2
-    exit 1
-fi
-# Median XL brings its own D2GL, which an update would list as changed.
-if [[ -f ${D2_DIR}/D2Sigma.dll ]]; then
-    echo 'Median XL brings D2GL.' >&2
     exit 1
 fi
 zip="${D2_CACHE}/d2gl-${version}.zip"

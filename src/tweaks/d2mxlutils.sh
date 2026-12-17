@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Installs D2MXLUtils for Median XL, which the launch options start before the game.
+# Installs D2MXLUtils, which the launch options start before the game.
+# Game: Median XL
 set -euo pipefail
 
 # With arguments, as the launch options call the copy in the game folder, it
@@ -18,7 +19,8 @@ if (($#)); then
 fi
 
 fetch() {
-    curl --proto '=https' --proto-redir '=https' -fsSL "$@"
+    curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --connect-timeout 10 \
+        --speed-limit 1024 --speed-time 60 "$@"
 }
 
 # The tested release with the sha256 of its AppImage. D2MXLUTILS_VERSION names
@@ -27,10 +29,6 @@ tested=v1.27.8
 version="${D2MXLUTILS_VERSION:-$tested}"
 if [[ ! $version =~ ^[A-Za-z0-9._-]+$ ]]; then
     echo 'D2MXLUTILS_VERSION is a release, such as v1.27.8.' >&2
-    exit 1
-fi
-if [[ ! -f ${D2_DIR}/D2Sigma.dll ]]; then
-    echo 'D2MXLUtils runs with Median XL.' >&2
     exit 1
 fi
 image="${D2_CACHE}/d2mxlutils-${version}.AppImage"
