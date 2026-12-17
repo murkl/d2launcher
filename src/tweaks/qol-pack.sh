@@ -2,8 +2,14 @@
 # Installs Will Scarlet's QOL Mod Pack for Diablo II 1.13d alone, with PlugY and D2GL.
 set -euo pipefail
 
-commit=b16211df1e5be2f3ca78ceaf8951e53bccd6dff2
-sum=1191723c05cefd40e60d876c3b10a35e0ea09211062120253bbd2eecbd8ac0a2
+# The tested commit with the sha256 of its tarball. QOL_COMMIT names another,
+# whose full hash vouches for its content.
+tested=b16211df1e5be2f3ca78ceaf8951e53bccd6dff2
+commit="${QOL_COMMIT:-$tested}"
+if [[ ! $commit =~ ^[0-9a-f]{40}$ ]]; then
+    echo 'QOL_COMMIT is the full hash of a commit.' >&2
+    exit 1
+fi
 tarball="${D2_CACHE}/d2-plugy-qol-${commit}.tar.gz"
 
 if [[ -f ${D2_DIR}/D2Sigma.dll ]]; then
@@ -19,12 +25,15 @@ case "$(sha256sum "${D2_DIR}/D2gfx.dll" 2>/dev/null | cut -d ' ' -f 1)" in
     exit 1
     ;;
 esac
-if ! printf '%s  %s\n' "$sum" "$tarball" | sha256sum -c --quiet --status 2>/dev/null; then
+if [[ ! -f $tarball ]]; then
     curl --proto '=https' --proto-redir '=https' -fsSL -o "${tarball}.part" \
         "https://codeload.github.com/whipowill/d2-plugy-qol/tar.gz/${commit}"
-    printf '%s  %s\n' "$sum" "${tarball}.part" | sha256sum -c --quiet
+    if [[ $commit == "$tested" ]]; then
+        echo "1191723c05cefd40e60d876c3b10a35e0ea09211062120253bbd2eecbd8ac0a2  ${tarball}.part" | sha256sum -c --quiet
+    fi
     mv -f "${tarball}.part" "$tarball"
 fi
 tar -xzf "$tarball" -C "$D2_DIR" --strip-components=2 --exclude='*/Diablo II/Backups' \
     "d2-plugy-qol-${commit}/Diablo II"
-echo 'The QOL Pack runs with the launch options -3dfx -direct -txt. qol.ini and PlugY.ini hold its settings.'
+echo 'Starts with the launch options -3dfx -direct -txt.'
+echo 'qol.ini and PlugY.ini hold its settings.'

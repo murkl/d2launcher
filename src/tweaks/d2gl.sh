@@ -25,4 +25,5 @@ else
     exit 1
 fi
 unzip -qo "$zip" -x '*.md' -d "$D2_DIR"
-echo 'D2GL runs with the launch option -3dfx, the default. Ctrl+O opens its settings in the game.'
+echo 'Starts with the launch option -3dfx, the default.'
+echo 'Ctrl+O opens its settings in the game.'

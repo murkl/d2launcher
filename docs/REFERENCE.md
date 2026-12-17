@@ -22,18 +22,32 @@ With `median_xl=false`, **Play** takes Median XL out of the game folder and star
 
 ## Tweaks
 
-A tweak is a script that changes the game folder. It shows its script, and **Install** runs it. D2Launcher brings four:
+A tweak is a script that changes the game folder. It shows its script, and **Install** runs it. D2Launcher brings five:
 
 | Tweak | Installs | Settings |
 | --- | --- | --- |
 | `cnc-ddraw` | The newest cnc-ddraw for `-ddraw` | **Settings › cnc-ddraw Settings**, `ddraw.ini` |
 | `d2gl` | The newest D2GL for `-3dfx`, for Diablo II alone | Ctrl+O in the game, `d2gl.ini` |
+| `d2mxlutils` | D2MXLUtils for Median XL | Its own window, which also updates it |
 | `plugy` | PlugY 14.03 with a shared stash, for Diablo II alone | `PlugY.ini` |
 | `qol-pack` | Will Scarlet's QOL Mod Pack with PlugY and D2GL, for Diablo II 1.13d alone | `qol.ini`, `PlugY.ini`, launch options `-3dfx -direct -txt` |
 
 **Play** runs `d2gl` by itself when `-3dfx` finds no `glide3x.dll`, offline from its last download. Without a `d2gl.ini`, D2Launcher starts D2GL in fullscreen with sharp upscaling, Sharpen, FXAA, the HD cursor and Motion Prediction, and skips the intro.
 
 `plugy` opens the patcher of PlugY, and **Yes** installs it.
+
+D2MXLUtils starts with the game through the launch options `~/.d2launcher/bin/diablo2/D2MXLUtils/d2mxlutils.sh %command% -3dfx` and requires `kernel.yama.ptrace_scope=0`, which lets every program of the user read the others:
+
+```sh
+sudo sysctl kernel.yama.ptrace_scope=0
+```
+
+A tweak installs a tested version. `tweak_env` sets another:
+
+| Variable | Tweak | Holds |
+| --- | --- | --- |
+| `D2MXLUTILS_VERSION` | `d2mxlutils` | A [release](https://github.com/synonymouse/D2MXLUtils/releases), such as `v1.27.8` |
+| `QOL_COMMIT` | `qol-pack` | The full hash of a [commit](https://github.com/whipowill/d2-plugy-qol/commits/master) |
 
 A custom tweak is `~/.d2launcher/tweaks/<name>.sh`, its second line a comment that says what it does. It replaces a tweak of the same name. It runs in a folder of its own, with these variables:
 
@@ -43,6 +57,8 @@ A custom tweak is `~/.d2launcher/tweaks/<name>.sh`, its second line a comment th
 | `D2_CACHE` | A folder for downloads that stays between runs |
 | `WINE` | Wine that runs the game |
 | `WINEPREFIX` | Wine prefix of the game |
+
+`tweak_env` adds its variables. What the tweak prints to standard output shows after **Install**, each line a paragraph, a line indented by four spaces in monospace under the one before. A failure shows the end of all it printed.
 
 ## Saves
 
@@ -82,9 +98,13 @@ A copy unpacked by hand shows a notification at the start when a new release is 
 | `launch_options` | `-3dfx` | Command line of Diablo II, as in Steam |
 | `channel` | `public` | Median XL channel, `public` or `beta` |
 | `wine` | empty, the bundled Wine | Wine that runs the game, such as `/usr/bin/wine` |
+| `wine_version` | empty, `proton-11.0-3` | Release of [Kron4ek's Wine-Builds](https://github.com/Kron4ek/Wine-Builds/releases) for the bundled Wine, such as `11.23` |
 | `prefix` | `~/.d2launcher/wineprefix` | Wine prefix of the game, an absolute path |
 | `median_xl` | `true` | Median XL on top of Diablo II |
 | `keep` | empty | File in the game folder that Median XL updates leave untouched, such as `ddraw.ini`. One per line |
+| `tweak_env` | empty | Variable for the tweaks, such as `QOL_COMMIT=<commit>`. One per line |
+
+D2Launcher checks the tested Wine against its sha256 and its version, another release against the sha256 the release lists.
 
 ### Launch Options
 

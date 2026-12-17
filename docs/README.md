@@ -25,7 +25,7 @@
 - Diablo II alone with one setting
 - Launch options as in Steam
 - Sharp graphics from the first start
-- Tweaks for D2GL, cnc-ddraw, PlugY and the QOL Mod Pack
+- Tweaks for D2GL, cnc-ddraw, D2MXLUtils, PlugY and the QOL Mod Pack
 - Repair of the game folder
 - Export and import of the saves
 - Bundled Wine, no 32-bit libraries

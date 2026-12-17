@@ -35,4 +35,5 @@ if ! grep -q 'PlugY.dll' "$target"; then
     echo "PlugY not installed. ${target##*/} stays unchanged." >&2
     exit 1
 fi
-echo 'PlugY starts with the game. PlugY.ini holds its settings.'
+echo 'Starts with the game.'
+echo 'PlugY.ini holds its settings.'

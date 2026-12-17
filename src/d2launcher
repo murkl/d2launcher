@@ -7,11 +7,12 @@
 VERSION='{{VERSION}}'
 
 # Kron4ek's build of Proton's Wine in its WoW64 form: it runs the 32-bit game
-# without a 32-bit library of the system, the same on every distribution. A
-# bundled Wine that reports another version is replaced by this one.
-WINE_URL='https://github.com/Kron4ek/Wine-Builds/releases/download/proton-11.0-3/wine-proton-11.0-3-amd64-wow64.tar.xz'
+# without a 32-bit library of the system, the same on every distribution. The
+# tested release, which wine_version can replace with another of Kron4ek's.
+WINE_TAG='proton-11.0-3'
 WINE_SHA256='152cfcbc7b5e97ab40bfb648aecb8f874fd4a17246b6491c77fe8295374c9718'
 WINE_VERSION='wine-11.0-g957ac7cfa4f (Proton)'
+WINE_RELEASES='https://github.com/Kron4ek/Wine-Builds/releases/download'
 # Its binaries load through glibc's loader, which NixOS and musl systems lack.
 WINE_LOADER='/lib64/ld-linux-x86-64.so.2'
 # The ddraw.dll of the game folder loads as on Windows: before Wine's own.
@@ -54,9 +55,11 @@ defaults() {
     launch_options='-3dfx'
     channel='public'
     wine="${wine_home}/bin/wine"
+    wine_version="$WINE_TAG"
     prefix="${home}/wineprefix"
     median_xl=true
     keep=()
+    tweak_env=()
 }
 
 # What a first start writes: every setting at its default.
@@ -74,6 +77,10 @@ channel=public
 # Wine that runs the game, such as /usr/bin/wine. Empty uses the bundled Wine.
 wine=
 
+# Release of Kron4ek's Wine-Builds for the bundled Wine, such as proton-11.0-3.
+# Empty uses the tested one.
+wine_version=
+
 # Wine prefix of the game.
 prefix=~/.d2launcher/wineprefix
 
@@ -82,6 +89,9 @@ median_xl=true
 
 # File that Median XL updates leave untouched, such as ddraw.ini. One per line.
 keep=
+
+# Variable for the tweaks, such as QOL_COMMIT=<commit>. One per line.
+tweak_env=
 EOF
 }
 
@@ -89,7 +99,7 @@ EOF
 # game folder they choose. A mistake leaves the values as they were and is in
 # problem, with its line.
 read_settings() {
-    local n=0 line key value program launch_options channel wine prefix median_xl keep
+    local n=0 line key value program launch_options channel wine wine_version prefix median_xl keep tweak_env
     defaults
     while IFS= read -r line || [[ -n $line ]]; do
         n=$((n + 1))
@@ -134,6 +144,13 @@ read_settings() {
             [[ -z $value ]] || value="$(type -P "$value")"
             wine="${value:-${wine_home}/bin/wine}"
             ;;
+        wine_version)
+            if [[ -n $value && ! $value =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+                problem="Line ${n}: wine_version is a release of Kron4ek's Wine-Builds, such as ${WINE_TAG}."
+                return 1
+            fi
+            wine_version="${value:-$WINE_TAG}"
+            ;;
         prefix)
             if [[ -n $value && $value != /* ]]; then
                 problem="Line ${n}: prefix is an absolute path, such as ~/Games/diablo2."
@@ -155,15 +172,28 @@ read_settings() {
             fi
             [[ -z $value ]] || keep+=("$value")
             ;;
+        tweak_env)
+            if [[ -n $value && ! $value =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+                problem="Line ${n}: tweak_env is NAME=value, such as QOL_COMMIT=<commit>."
+                return 1
+            fi
+            case ${value%%=*} in
+            D2_DIR | D2_CACHE | WINE | WINEPREFIX)
+                problem="Line ${n}: ${value%%=*} is set by D2Launcher."
+                return 1
+                ;;
+            esac
+            [[ -z $value ]] || tweak_env+=("$value")
+            ;;
         *)
-            problem="Line ${n}: unknown setting ${key}. Settings: launch_options, channel, wine, prefix, median_xl, keep."
+            problem="Line ${n}: unknown setting ${key}. Settings: launch_options, channel, wine, wine_version, prefix, median_xl, keep, tweak_env."
             return 1
             ;;
         esac
     done <"$1"
-    declare -g launch_options="$launch_options" channel="$channel" wine="$wine" prefix="$prefix" \
-        median_xl="$median_xl"
-    declare -ga keep=("${keep[@]}")
+    declare -g launch_options="$launch_options" channel="$channel" wine="$wine" wine_version="$wine_version" \
+        prefix="$prefix" median_xl="$median_xl"
+    declare -ga keep=("${keep[@]}") tweak_env=("${tweak_env[@]}")
 }
 
 # The program launch options run the game with: the first word in front of
@@ -286,13 +316,19 @@ ui_list() {
 
 # A menu. Prints the line chosen, empty for the way back, and logs it. The help
 # button opens the reference at the section named as the menu, the main menu at
-# its top, and leaves the menu open.
+# its top, and leaves the menu open. --column names its first column, which
+# otherwise takes the name of the menu.
 ui_menu() {
-    local title="$1" back="$2" choice section=''
+    local column='' title back choice section=''
+    if [[ $1 == --column=* ]]; then
+        column="${1#--column=}"
+        shift
+    fi
+    title="$1" back="$2"
     shift 2
     [[ $title == Menu ]] || section="${title,,}"
     while true; do
-        choice="$(ui_list "$title" --ok-label=Ok --cancel-label="$back" --extra-button='?' "$@")" || true
+        choice="$(ui_list "${column:-$title}" --ok-label=Ok --cancel-label="$back" --extra-button='?' "$@")" || true
         [[ $choice == '?' ]] || break
         open_docs "${section// /-}"
     done
@@ -370,7 +406,7 @@ job() {
     bash -c 'source "$1"
         job_start
         eval "$2"
-        "${@:3}"' _ "${dir}/d2launcher" "$(declare -p run game channel wine prefix median_xl keep)" "$@"
+        "${@:3}"' _ "${dir}/d2launcher" "$(declare -p run game channel wine wine_version prefix median_xl keep tweak_env)" "$@"
 }
 
 # The start of a job in its bash: a failure stops it, and the log names the command.
@@ -412,13 +448,23 @@ open_docs() {
 wine_name() {
     local name
     name="$("$wine" --version 2>/dev/null)" || name='not installed'
-    if [[ $name == "$WINE_VERSION" ]]; then
-        name="${WINE_URL#*/download/}"
-        name="${name%%/*}"
-        name="${name/-/ }"
+    if [[ $wine == "${wine_home}/bin/wine" ]] && wine_current; then
+        name="${wine_version/-/ }"
         name="${name^}"
+        [[ $name != [0-9]* ]] || name="Wine ${name}"
     fi
     printf '%s' "$name"
+}
+
+# Whether the bundled Wine is the release wine_version names: the tested one by
+# the version it reports, any other by the release it was installed from.
+wine_current() {
+    [[ -x $wine ]] || return 1
+    if [[ $wine_version == "$WINE_TAG" ]]; then
+        [[ "$("$wine" --version 2>/dev/null)" == "$WINE_VERSION" ]]
+    else
+        [[ "$(cat "${wine_home}/d2launcher.release" 2>/dev/null)" == "$wine_version" ]]
+    fi
 }
 
 # A command with Wine as the launcher runs it: its prefix and WINE_OVERRIDES, no
@@ -445,26 +491,24 @@ run_wine() {
 }
 
 # Wine, its prefix, and the save folder of Median XL. A bundled Wine of another
-# version than WINE_VERSION is replaced. The savegames go into the backup folder
+# release than wine_version is replaced. The savegames go into the backup folder
 # first, then the new Wine updates the prefix.
 ready_wine() {
-    local installed=''
-    if [[ $wine == "${wine_home}/bin/wine" ]]; then
-        [[ ! -x $wine ]] || installed="$("$wine" --version 2>/dev/null)" || true
-        if [[ $installed != "$WINE_VERSION" ]]; then
-            if has_saves; then
-                step 'Backing up the saves' 'Saves backup failed' \
-                    zip_saves "$(saves_backup)" || return 1
-            fi
-            step 'Downloading Wine' 'Wine installation failed' install_wine || return 1
+    local replaced=false
+    if [[ $wine == "${wine_home}/bin/wine" ]] && ! wine_current; then
+        [[ ! -x $wine ]] || replaced=true
+        if has_saves; then
+            step 'Backing up the saves' 'Saves backup failed' \
+                zip_saves "$(saves_backup)" || return 1
         fi
+        step 'Downloading Wine' 'Wine installation failed' install_wine || return 1
     fi
     if [[ ! -f ${prefix}/system.reg ]]; then
         if ! step --no-cancel 'Setting up Wine' 'Wine prefix setup failed' setup_prefix --init; then
             with_wine "${wine%/*}/wineserver" -k || true
             return 1
         fi
-    elif [[ -n $installed && $installed != "$WINE_VERSION" ]] &&
+    elif "$replaced" &&
         ! step --no-cancel 'Updating the Wine prefix' 'Wine prefix update failed' setup_prefix --update; then
         with_wine "${wine%/*}/wineserver" -k || true
         return 1
@@ -487,9 +531,11 @@ game_on_win7() {
     with_wine "$wine" reg add 'HKCU\Software\Wine\AppDefaults\Game.exe' /v Version /d win7 /f 2>&1 | log_stream wine
 }
 
-# The pinned Wine, checked against its sha256 and read back for its version.
+# The release wine_version names. The tested one is checked against its pinned
+# sha256 and read back for its version, any other against the sha256 its release
+# lists.
 install_wine() {
-    local part="${wine_home}.part" tarball="${run}/wine.tar.xz"
+    local part="${wine_home}.part" tarball="${run}/wine.tar.xz" file="wine-${wine_version}-amd64-wow64.tar.xz" sum
     if [[ $(uname -m) != x86_64 ]]; then
         echo 'x86_64 required for the bundled Wine. Set wine to another Wine.' >&2
         return 1
@@ -498,12 +544,22 @@ install_wine() {
         echo 'glibc required for the bundled Wine. Set wine to another Wine.' >&2
         return 1
     fi
-    fetch -o "$tarball" "$WINE_URL"
-    printf '%s  %s\n' "$WINE_SHA256" "$tarball" | LC_ALL=C sha256sum -c --quiet
+    if [[ $wine_version == "$WINE_TAG" ]]; then
+        sum="$WINE_SHA256"
+    else
+        sum="$(fetch "${WINE_RELEASES}/${wine_version}/sha256sums.txt" | awk -v file="$file" '$2 == file { print $1 }')"
+        if [[ -z $sum ]]; then
+            echo "No ${file} in the release ${wine_version}." >&2
+            return 1
+        fi
+    fi
+    fetch -o "$tarball" "${WINE_RELEASES}/${wine_version}/${file}"
+    printf '%s  %s\n' "$sum" "$tarball" | LC_ALL=C sha256sum -c --quiet
     rm -rf "$part"
     mkdir -p "$part"
     tar -xJf "$tarball" -C "$part" --strip-components=1
-    [[ "$("${part}/bin/wine" --version)" == "$WINE_VERSION" ]]
+    [[ $wine_version != "$WINE_TAG" || "$("${part}/bin/wine" --version)" == "$WINE_VERSION" ]]
+    printf '%s\n' "$wine_version" >"${part}/d2launcher.release"
     rm -rf "$wine_home" "$tarball"
     mv "$part" "$wine_home"
 }
@@ -1077,7 +1133,7 @@ tweaks_menu() {
         rows+=("$name" "$(sed -n '2s/^# //p' "${path[$name]}")")
     done < <(printf '%s\n' "${!path[@]}" | sort)
     while true; do
-        choice="$(ui_menu Tweaks Back --width=600 --column='' "${rows[@]}")"
+        choice="$(ui_menu --column=Tweak Tweaks Back --width=600 --column=Description "${rows[@]}")"
         [[ -n $choice ]] || return 0
         ui_text "$choice" --filename="${path[$choice]}" --ok-label=Install --cancel-label=Back >/dev/null || continue
         ready_game || continue
@@ -1085,19 +1141,20 @@ tweaks_menu() {
         status=0
         run_tweak "$choice" "${path[$choice]}" || status=$?
         ((status != 130)) || continue
-        output="$(tail -n 12 "${run}/tweak/tweak.log")"
-        output="${output:+\n\n<tt>$(esc "$output")</tt>}"
         if ((status == 0)); then
-            ui_info "${choice} installed${output}"
+            output="$(esc "$(cat "${run}/tweak/tweak.out")")"
+            output="$(awk '/^    / { print "<tt>" substr($0, 5) "</tt>"; next } NR > 1 { print "" } { print }' <<<"$output")"
+            ui_info "<b>${choice} installed</b>${output:+\n\n${output}}" --width=600
         else
-            ui_error "${choice} failed with status ${status}.${output}\n\n$(log_hint)"
+            output="$(tail -n 12 "${run}/tweak/tweak.log")"
+            ui_error "<b>${choice} failed with status ${status}</b>${output:+\n\n<tt>$(esc "$output")</tt>}\n\n$(log_hint)" --width=600
         fi
     done
 }
 
 # A tweak runs in a folder of its own and finds the game in D2_DIR, the place for
-# its downloads in D2_CACHE and Wine in WINE. What it prints is in its folder as
-# tweak.log.
+# its downloads in D2_CACHE and Wine in WINE. Its folder holds what it prints as
+# tweak.log, and its standard output alone, the message after Install, as tweak.out.
 run_tweak() {
     local work="${run}/tweak"
     rm -rf "$work"
@@ -1107,8 +1164,11 @@ run_tweak() {
 
 # What a tweak prints goes into tweak.log and into the log.
 tweak_job() {
-    (cd "$2" && with_wine D2_DIR="$game" D2_CACHE="${cache}/tweaks" WINE="$wine" bash "$1") 2>&1 |
-        tee "$2/tweak.log" | log_stream tweak
+    (
+        cd "$2"
+        with_wine "${tweak_env[@]}" D2_DIR="$game" D2_CACHE="${cache}/tweaks" WINE="$wine" bash "$1" > >(tee tweak.out)
+        wait "$!"
+    ) 2>&1 | tee "$2/tweak.log" | log_stream tweak
 }
 
 # --- Repair and saves
@@ -1418,6 +1478,25 @@ migrate() {
     migrate_patches
     migrate_vanilla
     migrate_d2stats
+    migrate_new_settings
+}
+
+# A setting a newer D2Launcher brings goes with its comment to the end of a file
+# that lacks it.
+migrate_new_settings() {
+    local block key text=''
+    [[ -f $conf ]] || return 0
+    while IFS= read -r -d '' block; do
+        key="${block##*$'\n'}"
+        key="${key%%=*}"
+        if ! grep -qE "^[[:space:]]*${key}=" "$conf"; then
+            text+=$'\n'"${block}"$'\n'
+            log "Settings: ${key} added"
+        fi
+    done < <(settings_template | awk -v RS= -v ORS='\0' '{ n = split($0, l, "\n") } l[n] ~ /^[a-z_]+=/')
+    [[ -n $text ]] || return 0
+    { cat "$conf" && printf '%s' "$text"; } >"${conf}.part"
+    mv -f "${conf}.part" "$conf"
 }
 
 # Up to 5.2 D2Stats started beside Median XL. Median XL 2.10 and later refuse it
@@ -1734,7 +1813,7 @@ main() {
     defaults
     migrate
     load_settings
-    log "Settings: launch_options=${launch_options} channel=${channel} wine=${wine} prefix=${prefix} median_xl=${median_xl}"
+    log "Settings: launch_options=${launch_options} channel=${channel} wine=${wine} wine_version=${wine_version} prefix=${prefix} median_xl=${median_xl}"
     menu_entry
     notify_update 9>&- &
     # A first start sets everything up, so the menu opens ready to play.
