@@ -7,5 +7,5 @@ Exec=d2launcher
 Icon=d2launcher
 Terminal=false
 Categories=Game;RolePlaying;
-Keywords=Diablo;Median XL;MXL;D2Stats;Wine;
+Keywords=Diablo;Median XL;MXL;Wine;
 StartupWMClass=d2launcher

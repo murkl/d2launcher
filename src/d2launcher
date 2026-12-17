@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # D2Launcher: Median XL for Diablo II on Linux, through Wine. It keeps Median XL
-# up to date, Diablo II in a store, starts D2Stats and tweaks, and backs up the
-# savegames.
+# up to date, Diablo II in a store, runs tweaks and backs up the savegames.
 # docs/REFERENCE.md describes the settings and what lives in ~/.d2launcher.
 
 # Stamped by make install for a release.
@@ -10,22 +9,19 @@ VERSION='{{VERSION}}'
 # Kron4ek's build of Proton's Wine in its WoW64 form: it runs the 32-bit game
 # without a 32-bit library of the system, the same on every distribution. A
 # bundled Wine that reports another version is replaced by this one.
-WINE_URL='https://github.com/Kron4ek/Wine-Builds/releases/download/proton-11.0-2/wine-proton-11.0-2-amd64-wow64.tar.xz'
-WINE_SHA256='f166f7daa1a37b3c8e0ade213a6e7915e582091804071a58a4a32c6c672e1595'
-WINE_VERSION='wine-11.0-gdc26e618470 (Proton)'
+WINE_URL='https://github.com/Kron4ek/Wine-Builds/releases/download/proton-11.0-3/wine-proton-11.0-3-amd64-wow64.tar.xz'
+WINE_SHA256='152cfcbc7b5e97ab40bfb648aecb8f874fd4a17246b6491c77fe8295374c9718'
+WINE_VERSION='wine-11.0-g957ac7cfa4f (Proton)'
 # Its binaries load through glibc's loader, which NixOS and musl systems lack.
 WINE_LOADER='/lib64/ld-linux-x86-64.so.2'
 # The ddraw.dll of the game folder loads as on Windows: before Wine's own.
 # Windows programs get no menu entries or file types in the desktop.
 WINE_OVERRIDES='ddraw=n,b;winemenubuilder.exe=d'
-# The newest on purpose: a Median XL update can need a new D2Stats the same day.
-D2STATS_URL='https://github.com/azadix/D2Stats/releases/latest/download/D2Stats.zip'
-SIGMA_LOADER_URL='https://github.com/SyndromeDayna/diablo-2-median-xl-sigma-loader/releases/latest/download/sigma-loader.exe'
 MXL_URL='https://launcher.median-xl.com/mxl/release/{channel}/manifest'
 RELEASE_URL='https://api.github.com/repos/murkl/d2launcher/releases/latest'
 DOCS_URL='https://github.com/murkl/d2launcher/blob/main/docs/REFERENCE.md'
 
-REQUIRES=(zenity curl jq unzip zip tar xz sha1sum sha256sum flock pgrep)
+REQUIRES=(zenity curl jq unzip zip tar xz sha1sum sha256sum flock)
 # Without every MPQ of a full installation, Diablo II asks for its disc.
 MPQS=(d2char d2data d2exp d2music d2sfx d2speech d2video d2xmusic d2xtalk d2xvideo)
 # Each file of a Median XL version as sha1sum lists it: 40 hex digits, two
@@ -45,7 +41,6 @@ places() {
     logfile="${logs}/d2launcher.log"
     game="${home}/bin/diablo2"
     wine_home="${home}/bin/wine"
-    stats="${home}/bin/d2-stats"
     patches="${home}/patches"
     base_list="${patches}/diablo2.list"
     user_tweaks="${home}/tweaks"
@@ -61,7 +56,6 @@ defaults() {
     wine="${wine_home}/bin/wine"
     prefix="${home}/wineprefix"
     median_xl=true
-    d2stats=false
     keep=()
 }
 
@@ -86,9 +80,6 @@ prefix=~/.d2launcher/wineprefix
 # Median XL on top of Diablo II. With false, Play starts plain Diablo II.
 median_xl=true
 
-# D2Stats beside Median XL. With true, Play starts it before the game.
-d2stats=false
-
 # File that Median XL updates leave untouched, such as ddraw.ini. One per line.
 keep=
 EOF
@@ -98,7 +89,7 @@ EOF
 # game folder they choose. A mistake leaves the values as they were and is in
 # problem, with its line.
 read_settings() {
-    local n=0 line key value program launch_options channel wine prefix median_xl d2stats keep
+    local n=0 line key value program launch_options channel wine prefix median_xl keep
     defaults
     while IFS= read -r line || [[ -n $line ]]; do
         n=$((n + 1))
@@ -150,12 +141,12 @@ read_settings() {
             fi
             prefix="${value:-${home}/wineprefix}"
             ;;
-        median_xl | d2stats)
+        median_xl)
             if [[ $value != true && $value != false ]]; then
-                problem="Line ${n}: ${key} is true or false."
+                problem="Line ${n}: median_xl is true or false."
                 return 1
             fi
-            printf -v "$key" '%s' "$value"
+            median_xl="$value"
             ;;
         keep)
             if [[ -n $value && ! $value =~ ^${FILE_NAME}$ ]]; then
@@ -165,17 +156,13 @@ read_settings() {
             [[ -z $value ]] || keep+=("$value")
             ;;
         *)
-            problem="Line ${n}: unknown setting ${key}. Settings: launch_options, channel, wine, prefix, median_xl, d2stats, keep."
+            problem="Line ${n}: unknown setting ${key}. Settings: launch_options, channel, wine, prefix, median_xl, keep."
             return 1
             ;;
         esac
     done <"$1"
-    if [[ $d2stats == true && $median_xl == false ]]; then
-        problem='d2stats=true requires median_xl=true.'
-        return 1
-    fi
     declare -g launch_options="$launch_options" channel="$channel" wine="$wine" prefix="$prefix" \
-        median_xl="$median_xl" d2stats="$d2stats"
+        median_xl="$median_xl"
     declare -ga keep=("${keep[@]}")
 }
 
@@ -227,7 +214,7 @@ edit_settings() {
 # --- Log
 
 # A line of the log: the time, where it comes from, what happened. The sources
-# are launcher, wine, game, d2stats and tweak.
+# are launcher, wine, game and tweak.
 log() {
     printf '%(%F %T)T  %-8s  %s\n' -1 "${2:-launcher}" "$1" >>"$logfile"
 }
@@ -584,17 +571,12 @@ ready_mxl() {
     newest_mxl true
 }
 
-# The game, once it is ready. With d2stats on, D2Stats starts first and the game
-# through sigma-loader, which D2Stats reads it through. The launcher ends with
-# the game, and stays when it does not start.
+# The game, once it is ready. The launcher ends with the game, and stays when it
+# does not start. Game.exe, as Diablo II.exe of 1.13 ends at once with status 1
+# and leaves the game running.
 start_game() {
-    local exe='Diablo II.exe'
     ready || return 0
-    if [[ $d2stats == true ]]; then
-        ready_d2stats && ready_sigma_loader && start_d2stats || return 0
-        exe='sigma-loader.exe'
-    fi
-    launch "$exe" || return 0
+    launch Game.exe || return 0
     exit 0
 }
 
@@ -1078,60 +1060,6 @@ choose_version() {
     apply_version "$choice" || true
 }
 
-# --- D2Stats
-
-ready_d2stats() {
-    [[ ! -f ${stats}/D2Stats.exe ]] || return 0
-    step 'Downloading D2Stats' 'D2Stats installation failed' install_d2stats
-}
-
-# The newest D2Stats, with its settings, notifier rules and sounds kept.
-install_d2stats() {
-    local part="${stats}.part" zip="${run}/D2Stats.zip" item
-    fetch -o "$zip" "$D2STATS_URL"
-    rm -rf "$part"
-    mkdir -p "$part"
-    unzip -q "$zip" -d "$part"
-    for item in D2Stats.exe.ini NotifierRules Sounds; do
-        [[ -e ${stats}/${item} ]] || continue
-        rm -rf "${part:?}/${item}"
-        cp -a "${stats}/${item}" "$part/"
-    done
-    rm -rf "${stats}.old" "$zip"
-    [[ ! -d $stats ]] || mv "$stats" "${stats}.old"
-    mv "$part" "$stats"
-    rm -rf "${stats}.old"
-}
-
-ready_sigma_loader() {
-    [[ ! -f ${game}/sigma-loader.exe ]] || return 0
-    step 'Downloading sigma-loader' 'sigma-loader download failed' \
-        fetch_file "$SIGMA_LOADER_URL" "${game}/sigma-loader.exe"
-}
-
-# D2Stats, waited for up to 30 seconds, as the game has to start after it.
-start_d2stats() {
-    local _
-    pgrep -x D2Stats.exe >/dev/null && return 0
-    (cd "$stats" && with_wine "$wine" D2Stats.exe 2>&1 | log_stream d2stats) </dev/null 9>&- &
-    for _ in {1..60}; do
-        pgrep -x D2Stats.exe >/dev/null && return 0
-        sleep 0.5
-    done
-    ui_error "D2Stats did not start\n\n$(log_hint)"
-    return 1
-}
-
-update_d2stats() {
-    ui_ask 'Update D2Stats and sigma-loader?\n\nD2Stats settings, notifier rules and sounds are kept.' \
-        --ok-label=Update --cancel-label=Cancel || return 0
-    ready_game || return 0
-    step 'Downloading D2Stats' 'D2Stats installation failed' install_d2stats &&
-        step 'Downloading sigma-loader' 'sigma-loader download failed' \
-            fetch_file "$SIGMA_LOADER_URL" "${game}/sigma-loader.exe" || return 0
-    notify 'D2Stats installed'
-}
-
 # --- Tweaks
 
 # The tweaks D2Launcher brings and the custom ones in ~/.d2launcher/tweaks, a
@@ -1153,6 +1081,7 @@ tweaks_menu() {
         [[ -n $choice ]] || return 0
         ui_text "$choice" --filename="${path[$choice]}" --ok-label=Install --cancel-label=Back >/dev/null || continue
         ready_game || continue
+        ready_wine || continue
         status=0
         run_tweak "$choice" "${path[$choice]}" || status=$?
         ((status != 130)) || continue
@@ -1167,7 +1096,8 @@ tweaks_menu() {
 }
 
 # A tweak runs in a folder of its own and finds the game in D2_DIR, the place for
-# its downloads in D2_CACHE. What it prints is in its folder as tweak.log.
+# its downloads in D2_CACHE and Wine in WINE. What it prints is in its folder as
+# tweak.log.
 run_tweak() {
     local work="${run}/tweak"
     rm -rf "$work"
@@ -1177,7 +1107,7 @@ run_tweak() {
 
 # What a tweak prints goes into tweak.log and into the log.
 tweak_job() {
-    (cd "$2" && D2_DIR="$game" D2_CACHE="${cache}/tweaks" WINEPREFIX="$prefix" bash "$1") 2>&1 |
+    (cd "$2" && with_wine D2_DIR="$game" D2_CACHE="${cache}/tweaks" WINE="$wine" bash "$1") 2>&1 |
         tee "$2/tweak.log" | log_stream tweak
 }
 
@@ -1436,8 +1366,7 @@ mxl_menu() {
 }
 
 # cnc-ddraw Settings with its program in the game folder, Reinstall Wine for the
-# bundled one, the launcher update for a copy unpacked by hand, the D2Stats
-# update when it is on.
+# bundled one, the launcher update for a copy unpacked by hand.
 settings_menu() {
     local choice items
     while true; do
@@ -1447,7 +1376,6 @@ settings_menu() {
         [[ ! -d $game ]] || items+=('Repair Game')
         [[ $wine != "${wine_home}/bin/wine" ]] || items+=('Reinstall Wine')
         ! portable || items+=('Update D2Launcher')
-        [[ $d2stats != true ]] || items+=('Update D2Stats')
         choice="$(ui_menu Settings Back "${items[@]}")"
         case $choice in
         Configuration) edit_settings || true ;;
@@ -1457,7 +1385,6 @@ settings_menu() {
         'Repair Game') repair_game ;;
         'Reinstall Wine') reinstall_wine ;;
         'Update D2Launcher') update_launcher ;;
-        'Update D2Stats') update_d2stats ;;
         *) return 0 ;;
         esac
     done
@@ -1490,6 +1417,39 @@ migrate() {
     migrate_tweaks
     migrate_patches
     migrate_vanilla
+    migrate_d2stats
+}
+
+# Up to 5.2 D2Stats started beside Median XL. Median XL 2.10 and later refuse it
+# under Wine, so its setting, its folder and sigma-loader go.
+migrate_d2stats() {
+    local line kept='' skip=false
+    if grep -qE '^[[:space:]]*d2stats=' "$conf" 2>/dev/null; then
+        while IFS= read -r line || [[ -n $line ]]; do
+            if [[ $line == '# D2Stats beside Median XL. With true, Play starts it before the game.' ]]; then
+                continue
+            elif [[ $line =~ ^[[:space:]]*d2stats= ]]; then
+                log "Settings: ${line} goes, D2Stats no longer reads Median XL under Wine"
+                skip=true
+                continue
+            elif "$skip" && [[ -z $line ]]; then
+                skip=false
+                continue
+            fi
+            skip=false
+            kept+="${line}"$'\n'
+        done <"$conf"
+        printf '%s' "$kept" >"${conf}.part"
+        mv -f "${conf}.part" "$conf"
+    fi
+    if [[ -d ${home}/bin/d2-stats ]]; then
+        rm -rf "${home}/bin/d2-stats"
+        log "D2Stats: ${home}/bin/d2-stats removed"
+    fi
+    if [[ -f ${game}/sigma-loader.exe ]]; then
+        rm -f "${game}/sigma-loader.exe"
+        log 'D2Stats: sigma-loader.exe removed'
+    fi
 }
 
 # Up to 5.1 Diablo II alone had a folder of its own, and a backup of each game
@@ -1561,7 +1521,6 @@ d2launcher.conf d2launcher.conf
 .wineprefix wineprefix
 res/patches patches
 res/wine64 bin/wine
-res/d2-stats bin/d2-stats
 EOF
     [[ ! -f ${dir}/res/d2-patch.zip ]] || rm -rf "${dir}/res"
 }
@@ -1615,7 +1574,7 @@ migrate_settings() {
     set_setting "${conf}.new" wine "${values[4]}" "${wine_home}/bin/wine"
     set_setting "${conf}.new" prefix "${values[5]}" "${home}/wineprefix"
     read_settings "${conf}.new" || log "Settings: the new file says: ${problem}"
-    [[ ${values[6]} == 'Diablo II.exe' ]] || log "Settings: d2_exe=${values[6]} is gone, the game starts Diablo II.exe"
+    [[ ${values[6]} == 'Diablo II.exe' ]] || log "Settings: d2_exe=${values[6]} is gone, the game starts Game.exe"
     mv -f "$conf" "${conf}.bak"
     mv -f "${conf}.new" "$conf"
     notify "Settings migrated. Previous settings: ${conf}.bak"
@@ -1775,7 +1734,7 @@ main() {
     defaults
     migrate
     load_settings
-    log "Settings: launch_options=${launch_options} channel=${channel} wine=${wine} prefix=${prefix} median_xl=${median_xl} d2stats=${d2stats}"
+    log "Settings: launch_options=${launch_options} channel=${channel} wine=${wine} prefix=${prefix} median_xl=${median_xl}"
     menu_entry
     notify_update 9>&- &
     # A first start sets everything up, so the menu opens ready to play.

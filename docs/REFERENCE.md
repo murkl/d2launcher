@@ -20,20 +20,20 @@ With `median_xl=false`, **Play** takes Median XL out of the game folder and star
 - Changed Median XL files go into the backup first, the ones `keep` names stay
 - The Median XL menu stays off
 
-## D2Stats
-
-With `d2stats=true`, **Play** starts D2Stats first, then the game through sigma-loader. Both download at their first use. An update keeps the D2Stats settings, notifier rules and sounds.
-
 ## Tweaks
 
-A tweak is a script that changes the game folder. It shows its script, and **Install** runs it. D2Launcher brings two:
+A tweak is a script that changes the game folder. It shows its script, and **Install** runs it. D2Launcher brings four:
 
 | Tweak | Installs | Settings |
 | --- | --- | --- |
 | `cnc-ddraw` | The newest cnc-ddraw for `-ddraw` | **Settings › cnc-ddraw Settings**, `ddraw.ini` |
-| `d2gl` | The newest D2GL for `-3dfx`, for Median XL or for Diablo II | Ctrl+O in the game, `d2gl.ini` |
+| `d2gl` | The newest D2GL for `-3dfx`, for Diablo II alone | Ctrl+O in the game, `d2gl.ini` |
+| `plugy` | PlugY 14.03 with a shared stash, for Diablo II alone | `PlugY.ini` |
+| `qol-pack` | Will Scarlet's QOL Mod Pack with PlugY and D2GL, for Diablo II 1.13d alone | `qol.ini`, `PlugY.ini`, launch options `-3dfx -direct -txt` |
 
 **Play** runs `d2gl` by itself when `-3dfx` finds no `glide3x.dll`, offline from its last download. Without a `d2gl.ini`, D2Launcher starts D2GL in fullscreen with sharp upscaling, Sharpen, FXAA, the HD cursor and Motion Prediction, and skips the intro.
+
+`plugy` opens the patcher of PlugY, and **Yes** installs it.
 
 A custom tweak is `~/.d2launcher/tweaks/<name>.sh`, its second line a comment that says what it does. It replaces a tweak of the same name. It runs in a folder of its own, with these variables:
 
@@ -41,6 +41,7 @@ A custom tweak is `~/.d2launcher/tweaks/<name>.sh`, its second line a comment th
 | --- | --- |
 | `D2_DIR` | The game folder |
 | `D2_CACHE` | A folder for downloads that stays between runs |
+| `WINE` | Wine that runs the game |
 | `WINEPREFIX` | Wine prefix of the game |
 
 ## Saves
@@ -69,7 +70,6 @@ An entry shows only where it applies.
 | Repair Game | Rebuilds the game folder from the store |
 | Reinstall Wine | Downloads the bundled Wine again |
 | Update D2Launcher | Installs the newest release, in a copy unpacked by hand |
-| Update D2Stats | Installs the newest D2Stats and sigma-loader, with `d2stats=true` |
 
 A copy unpacked by hand shows a notification at the start when a new release is out. **Update D2Launcher** checks it against its sha256 and restarts.
 
@@ -84,7 +84,6 @@ A copy unpacked by hand shows a notification at the start when a new release is 
 | `wine` | empty, the bundled Wine | Wine that runs the game, such as `/usr/bin/wine` |
 | `prefix` | `~/.d2launcher/wineprefix` | Wine prefix of the game, an absolute path |
 | `median_xl` | `true` | Median XL on top of Diablo II |
-| `d2stats` | `false` | D2Stats beside Median XL, requires `median_xl=true` |
 | `keep` | empty | File in the game folder that Median XL updates leave untouched, such as `ddraw.ini`. One per line |
 
 ### Launch Options
@@ -124,10 +123,10 @@ D2Launcher keeps Wine apart from the system:
 
 ## Log
 
-Each start writes `~/.d2launcher/logs/d2launcher.log`, the four starts before it stay as `d2launcher.log.1` to `.4`. A line holds the time, its source and what happened. The source is `launcher`, `wine`, `game`, `d2stats` or `tweak`:
+Each start writes `~/.d2launcher/logs/d2launcher.log`, the four starts before it stay as `d2launcher.log.1` to `.4`. A line holds the time, its source and what happened. The source is `launcher`, `wine`, `game` or `tweak`:
 
 ```
-2026-10-21 11:15:09  launcher  Starting gamemoderun /home/player/.d2launcher/bin/wine/bin/wine Diablo II.exe -3dfx
+2026-10-21 11:15:09  launcher  Starting gamemoderun /home/player/.d2launcher/bin/wine/bin/wine Game.exe -3dfx
 2026-10-21 11:15:10  game      0130:err:ole:CoMarshalInterface Failed to marshal the interface
 ```
 
@@ -141,7 +140,6 @@ Wine leaves out its fixme lines.
 | `~/.d2launcher/logs` | The logs of the last five starts |
 | `~/.d2launcher/bin/diablo2` | The game, with Median XL as `median_xl` sets it |
 | `~/.d2launcher/bin/wine` | The bundled Wine |
-| `~/.d2launcher/bin/d2-stats` | D2Stats |
 | `~/.d2launcher/patches` | Diablo II and the stored Median XL versions, each file once |
 | `~/.d2launcher/tweaks` | Custom tweaks |
 | `~/.d2launcher/wineprefix` | The Wine prefix with the saves |
