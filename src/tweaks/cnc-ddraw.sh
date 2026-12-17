@@ -1,11 +1,31 @@
 #!/usr/bin/env bash
-# Installs the newest cnc-ddraw with its settings program.
+# Installs cnc-ddraw with its settings program.
 set -euo pipefail
 
-zip="${D2_CACHE}/cnc-ddraw.zip"
-curl --proto '=https' --proto-redir '=https' -fsSL -o "${zip}.part" \
-    https://github.com/FunkyFr3sh/cnc-ddraw/releases/latest/download/cnc-ddraw.zip
-mv -f "${zip}.part" "$zip"
+fetch() {
+    curl --proto '=https' --proto-redir '=https' -fsSL "$@"
+}
+
+# The tested release with the sha256 of its zip. CNC_DDRAW_VERSION names another,
+# checked against the sha256 its release lists. Releases before mid-2025 list none.
+tested=v7.1.0.0
+version="${CNC_DDRAW_VERSION:-$tested}"
+if [[ ! $version =~ ^[A-Za-z0-9._-]+$ ]]; then
+    echo 'CNC_DDRAW_VERSION is a release, such as v7.1.0.0.' >&2
+    exit 1
+fi
+zip="${D2_CACHE}/cnc-ddraw-${version}.zip"
+if [[ ! -f $zip ]]; then
+    if [[ $version == "$tested" ]]; then
+        sum=0b13ab89a64c9918189b1dadd449ef6ed3cb3b7b19cabd96d8adbd95505bb908
+    else
+        sum="$(fetch "https://api.github.com/repos/FunkyFr3sh/cnc-ddraw/releases/tags/${version}" |
+            jq -r '.assets[] | select(.name == "cnc-ddraw.zip") | .digest // "" | ltrimstr("sha256:")')"
+    fi
+    fetch -o "${zip}.part" "https://github.com/FunkyFr3sh/cnc-ddraw/releases/download/${version}/cnc-ddraw.zip"
+    [[ -z $sum ]] || echo "${sum}  ${zip}.part" | sha256sum -c --quiet
+    mv -f "${zip}.part" "$zip"
+fi
 unzip -qo "$zip" -d "$D2_DIR"
 echo 'Starts with the launch option -ddraw.'
 echo 'Settings › cnc-ddraw Settings changes it.'

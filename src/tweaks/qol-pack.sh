@@ -35,5 +35,7 @@ if [[ ! -f $tarball ]]; then
 fi
 tar -xzf "$tarball" -C "$D2_DIR" --strip-components=2 --exclude='*/Diablo II/Backups' \
     "d2-plugy-qol-${commit}/Diablo II"
+# The game opens patch_d2.mpq, and beside it Wine ignores the pack's Patch_D2.mpq.
+[[ ! -f ${D2_DIR}/Patch_D2.mpq ]] || mv -f "${D2_DIR}/Patch_D2.mpq" "${D2_DIR}/patch_d2.mpq"
 echo 'Starts with the launch options -3dfx -direct -txt.'
 echo 'qol.ini and PlugY.ini hold its settings.'

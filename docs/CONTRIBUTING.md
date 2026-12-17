@@ -33,7 +33,7 @@ Every pull request lands on `main` as one squash commit under its title.
 
 ## Releasing
 
-Push a version tag on an up-to-date `main` to release. The release workflow runs `make package` and `make publish`, then creates the GitHub release with generated notes and the tarball for copies unpacked by hand.
+Push a version tag on an up-to-date `main` to release. The release workflow runs `make lint`, `make package` and `make publish`, then creates the GitHub release with generated notes and the tarball for copies unpacked by hand.
 
 ```
 git tag 5.3.0 && git push origin 5.3.0
