@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# D2Launcher: Median XL for Diablo II on Linux, through Wine. It keeps Median XL
-# up to date, Diablo II in a store, runs tweaks and backs up the savegames.
+# D2Launcher: Diablo II on Linux, through Wine. It keeps Diablo II in a store and
+# Median XL up to date, runs tweaks and backs up the savegames.
 # docs/REFERENCE.md describes the settings and what lives in ~/.d2launcher.
 
 # Stamped by make install for a release.

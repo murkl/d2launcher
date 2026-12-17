@@ -2,7 +2,7 @@
 
 <img src="banner.png" alt="D2Launcher">
 
-<p><b>Median XL</b> for Diablo II on Linux.</p>
+<p><b>Diablo II</b> on Linux, with Median XL and tweaks.</p>
 
 **[➜ Reference](REFERENCE.md)** · **[➜ Contributing](CONTRIBUTING.md)**
 
@@ -19,13 +19,12 @@
 ## Features
 
 - Set up by choosing one folder
-- Median XL updates file by file, each checked
-- Changed files stay through updates
-- Recent Median XL versions at hand
-- Diablo II alone with one setting
 - Launch options as in Steam
 - Sharp graphics from the first start
 - Tweaks for D2GL, cnc-ddraw, D2MXLUtils, PlugY and the QOL Mod Pack
+- Diablo II with or without Median XL
+- Median XL with updates file by file, each checked, changed files kept
+- Recent Median XL versions at hand
 - Repair of the game folder
 - Export and import of the saves
 - Bundled Wine, no 32-bit libraries
