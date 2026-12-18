@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# @description Installs PlugY 14.03 with a shared and endless stash.
+# @description Adds a shared and endless stash.
 # @game Diablo II
 set -euo pipefail
 
@@ -35,5 +35,4 @@ if ! grep -q 'PlugY.dll' "$target"; then
     echo "PlugY not installed. ${target##*/} stays unchanged." >&2
     exit 1
 fi
-echo 'Starts with the game.'
-echo 'PlugY.ini holds its settings.'
+echo 'Change its settings in PlugY.ini.'

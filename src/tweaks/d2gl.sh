@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# @description Installs D2GL of bayaraa.
+# @description Draws the game with OpenGL and adds shaders.
 # @game Diablo II
 # @launch -3dfx
 # @conflicts cnc-ddraw
@@ -32,5 +32,4 @@ if [[ ! -f $zip ]]; then
     mv -f "${zip}.part" "$zip"
 fi
 unzip -qo "$zip" -x '*.md' -d "$D2_DIR"
-echo 'Starts with the game.'
-echo 'Ctrl+O opens its settings in the game.'
+echo 'Press Ctrl+O in the game to change its settings.'

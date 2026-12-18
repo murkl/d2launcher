@@ -758,6 +758,10 @@ launch_line() {
             [[ $word == -* && $options == *" ${word} "* ]] || options+="${word} "
         done
     done
+    # The D2GL of Median XL takes fullscreen from this option alone, not from d2gl.ini.
+    if [[ -n $(installed_tag) && $options == *' -3dfx '* && $options != *' -fullscreen '* ]]; then
+        options+='-fullscreen true '
+    fi
     words=("${set[@]}" "${before[@]}" '%command%')
     read -ra before <<<"$options"
     words+=("${before[@]}")
@@ -775,6 +779,12 @@ launch() {
         return 1
     fi
     line="$(launch_line)"
+    # Game.exe has no switch for DirectDraw, only this setting, which -3dfx overrides.
+    if [[ "${line} " == *' -ddraw '* ]] &&
+        ! run_wine reg add 'HKCU\Software\Blizzard Entertainment\Diablo II\VideoConfig' /v Render /t REG_DWORD /d 0 /f; then
+        ui_error "Renderer setup failed$(log_hint)"
+        return 1
+    fi
     read -ra options <<<"$line"
     for token in "${options[@]}"; do
         [[ $token != \~/* ]] || token="${HOME}/${token#\~/}"
@@ -1281,7 +1291,7 @@ tweaks_menu() {
             games[$name]="$(tweak_meta "${path[$name]}" game)"
             rows+=("$name" "$(tweak_state "$name")" "${games[$name]:-Both}" "$(tweak_meta "${path[$name]}" description)")
         done
-        choice="$(ui_menu --column=Tweak Tweaks Back --width=680 --ok-label='View Script' --column=Status --column=Game --column=Description "${rows[@]}")"
+        choice="$(ui_menu --column=Tweak Tweaks Back --width=680 --ok-label=Open --column=Status --column=Game --column=Description "${rows[@]}")"
         [[ -n $choice ]] || return 0
         case ${games[$choice]} in
         '' | "$current") ;;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# @description Installs D2Stats, which starts with the game.
+# @description Shows character stats and notifies of item drops.
 # @game Median XL
 # @launch D2Stats/d2stats.sh %command%
 set -euo pipefail
@@ -15,8 +15,9 @@ if (($#)); then
     done
     (
         cd "$here"
-        "$wine" D2Stats.exe &
         "$wine" AutoIt3.exe unlock.au3 || echo "Unlocking the game failed with status $?"
+        WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+${WINEDLLOVERRIDES};}d3d11,dxgi=n,b" "$wine" D2Stats.exe &
+        "$wine" AutoIt3.exe front.au3 || echo "D2Stats did not open, status $?"
     ) </dev/null >"${here}/d2stats.log" 2>&1 &
     exec "$@"
 fi
@@ -56,10 +57,24 @@ if [[ ! -f $autoit ]]; then
     mv -f "${autoit}.part" "$autoit"
 fi
 
+# D2Stats holds back every key until its overlay is drawn. The Direct3D of Wine takes
+# over a second for that, DXVK a few milliseconds.
+dxvk=3.2.1
+tarball="${D2_CACHE}/dxvk-${dxvk}.tar.gz"
+if [[ ! -f $tarball ]]; then
+    fetch -o "${tarball}.part" "https://github.com/doitsujin/dxvk/releases/download/v${dxvk}/dxvk-${dxvk}.tar.gz"
+    echo "18798917339c189a6b310f7f72a52fb85bbffc3b2c947b7934b5d271e522405c  ${tarball}.part" | sha256sum -c --quiet
+    mv -f "${tarball}.part" "$tarball"
+fi
+
 dir="${D2_DIR}/D2Stats"
 rm -rf "${dir}.part"
 mkdir -p "${dir}.part"
 unzip -q "$zip" -d "${dir}.part"
+tar -xzf "$tarball" -C "${dir}.part" --strip-components=2 "dxvk-${dxvk}/x32/d3d11.dll" "dxvk-${dxvk}/x32/dxgi.dll"
+# Waiting for the display holds back the keys too, about a second each while the game
+# covers D2Stats: the desktop hardly draws a window nobody sees.
+echo 'dxgi.syncInterval = 0' >"${dir}.part/dxvk.conf"
 install -m 644 "$autoit" "${dir}.part/AutoIt3.exe"
 install -m 755 "$0" "${dir}.part/d2stats.sh"
 # D2Stats brings its sounds as wav for Linux, its default is mp3.
@@ -75,6 +90,16 @@ Local Const $WRITE_DAC = 0x40000, $DACL_SECURITY_INFORMATION = 4
 Local Const $ACCESS = "D:(A;;0x1FFFFF;;;BA)"
 
 If Not WinWait("[CLASS:Diablo II]", "", 300) Then Exit 2
+; The game loads on behind its first window, and a thread of D2Stats can block it
+; then. It is ready once it answers for a second.
+Local $start = TimerInit(), $since = TimerInit(), $answer
+While TimerDiff($since) < 1000
+	If TimerDiff($start) > 60000 Then Exit 6
+	$answer = DllCall("user32.dll", "lresult", "SendMessageTimeoutW", "hwnd", WinGetHandle("[CLASS:Diablo II]"), _
+			"uint", 0, "wparam", 0, "lparam", 0, "uint", 0, "uint", 100, "dword_ptr*", 0)
+	If @error Or Not $answer[0] Then $since = TimerInit()
+	Sleep(20)
+WEnd
 Local $pid = WinGetProcess("[CLASS:Diablo II]")
 Local $game = DllCall("kernel32.dll", "handle", "OpenProcess", "dword", $WRITE_DAC, "bool", False, "dword", $pid)
 If @error Or Not $game[0] Then Exit 3
@@ -85,10 +110,41 @@ Local $set = DllCall("advapi32.dll", "bool", "SetKernelObjectSecurity", _
 		"handle", $game[0], "dword", $DACL_SECURITY_INFORMATION, "ptr", $list[3])
 If @error Or Not $set[0] Then Exit 5
 EOF
+# D2Stats opens in front of the running game and takes the focus more than once, so
+# the game has to keep it for two seconds. Wine sends the mouse to the top window of
+# its own stacking, which Xwayland leaves stale (Wine bug 61045), so the window in
+# front goes on top.
+cat >"${dir}.part/front.au3" <<'EOF'
+#NoTrayIcon
+Opt("MustDeclareVars", 1)
+
+Local Const $SWP_KEEP = BitOR(0x1, 0x2, 0x10) ; SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE
+Local $start = TimerInit()
+While Not BitAND(WinGetState("[CLASS:D2StatsMain]"), 2)
+	If TimerDiff($start) > 30000 Then Exit 2
+	Sleep(50)
+WEnd
+Local $since = TimerInit()
+While TimerDiff($since) < 2000 And TimerDiff($start) < 40000
+	If Not WinActive("[CLASS:Diablo II]") Then
+		WinActivate("[CLASS:Diablo II]")
+		$since = TimerInit()
+	EndIf
+	Sleep(50)
+WEnd
+Local $game = WinGetHandle("[CLASS:Diablo II]"), $stats = WinGetHandle("[CLASS:D2StatsMain]"), $last = 0, $front
+While WinExists($game)
+	$front = DllCall("user32.dll", "hwnd", "GetForegroundWindow")[0]
+	If $front <> $last And ($front = $game Or $front = $stats) Then
+		DllCall("user32.dll", "bool", "SetWindowPos", "hwnd", $front, "hwnd", 0, "int", 0, "int", 0, "int", 0, "int", 0, "uint", $SWP_KEEP)
+	EndIf
+	$last = $front
+	Sleep(100)
+WEnd
+EOF
 # A reinstall keeps the settings, the notifier rules and the sounds.
 for item in D2Stats.exe.ini NotifierRules Sounds; do
     [[ ! -e ${dir}/${item} ]] || cp -RT "${dir}/${item}" "${dir}.part/${item}"
 done
 rm -rf "$dir"
 mv "${dir}.part" "$dir"
-echo 'Starts with the game.'
