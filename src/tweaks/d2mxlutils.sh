@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# @description Installs D2MXLUtils, which starts with the game.
+# @description Notifies of item drops.
 # @game Median XL
 # @launch D2MXLUtils/d2mxlutils.sh %command%
 set -euo pipefail
@@ -63,4 +63,4 @@ install -m 755 "$image" "${dir}.part/d2mxlutils.AppImage"
 install -m 755 "$0" "${dir}.part/d2mxlutils.sh"
 rm -rf "$dir"
 mv "${dir}.part" "$dir"
-echo 'Starts with the game while kernel.yama.ptrace_scope is 0.'
+echo 'Requires kernel.yama.ptrace_scope=0, also after a reboot.'

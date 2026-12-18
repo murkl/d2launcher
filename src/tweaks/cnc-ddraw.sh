@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# @description Installs cnc-ddraw with its settings program.
+# @description Draws the game with DirectDraw, for older graphics cards.
 # @launch -ddraw
 # @conflicts d2gl
 set -euo pipefail
@@ -29,8 +29,18 @@ if [[ ! -f $zip ]]; then
     [[ -z $sum ]] || echo "${sum}  ${zip}.part" | sha256sum -c --quiet
     mv -f "${zip}.part" "$zip"
 fi
-# A reinstall keeps the settings.
+# A reinstall keeps the settings. New ones start borderless: exclusive fullscreen
+# minimizes when another window takes the focus, and the picture can stay black.
+ini="${D2_DIR}/ddraw.ini"
+if [[ ! -f $ini ]]; then
+    unzip -p "$zip" ddraw.ini |
+        sed -e '0,/^fullscreen=false/s//fullscreen=true/' -e '0,/^windowed=false/s//windowed=true/' >"${ini}.part"
+    if ! grep -q '^fullscreen=true' "${ini}.part" || ! grep -q '^windowed=true' "${ini}.part"; then
+        rm "${ini}.part"
+        echo 'Display settings of cnc-ddraw not found.' >&2
+        exit 1
+    fi
+fi
 unzip -qo "$zip" -x ddraw.ini -d "$D2_DIR"
-unzip -qn "$zip" ddraw.ini -d "$D2_DIR"
-echo 'Starts with the game.'
-echo 'Settings › cnc-ddraw Settings changes it.'
+[[ ! -f ${ini}.part ]] || mv "${ini}.part" "$ini"
+echo 'Change its settings in Settings › cnc-ddraw Settings.'

@@ -36,7 +36,7 @@ Set `median_xl=false` in **Settings › Configuration** to play without Median X
 
 ## Tweaks
 
-A tweak is a script that changes the game folder. The menu names its game, and one for the other game than `median_xl` chooses does not run. A tweak shows its script, and **Install** runs it. An installed tweak starts with the game. D2Launcher brings six:
+A tweak is a script that changes the game folder. The menu names its game, and one for the other game than `median_xl` chooses does not run. **Open** shows the script of a tweak, **Install** runs it. An installed tweak starts with the game. D2Launcher brings six:
 
 | Tweak | Installs | Settings |
 | --- | --- | --- |
@@ -50,7 +50,9 @@ A tweak is a script that changes the game folder. The menu names its game, and o
 ### Installation
 
 - `plugy` opens the patcher of PlugY, and **Yes** installs it
-- `d2stats` keeps its settings, notifier rules and sounds in a reinstall
+- `cnc-ddraw` starts in borderless fullscreen. In exclusive fullscreen, the picture can stay black after a change of windows
+- `d2stats` needs a Vulkan driver. A reinstall keeps its settings, notifier rules and sounds
+- `d2stats` lifts the memory protection of the running game, which D2Stats needs under Wine. Use it online at your own risk
 - `d2mxlutils` needs permission to read the memory of the game. Without it, the tweak does not install and the game starts alone
 - **Settings › Repair Game** removes all tweaks
 
@@ -81,7 +83,7 @@ echo 'kernel.yama.ptrace_scope=0' | sudo tee /etc/sysctl.d/99-d2mxlutils.conf
 
 **Play** installs `d2gl` by itself when `-3dfx` finds no `glide3x.dll`, offline once it is downloaded. Without a `d2gl.ini`, it starts with these settings:
 
-- Fullscreen. Alt+Enter in the game or `fullscreen=false` in `d2gl.ini` puts it in a window, `-w` has no effect
+- Fullscreen. Alt+Enter in the game puts it in a window. Start in a window with `-fullscreen false` in `launch_options`, for Diablo II alone with `fullscreen=false` in `d2gl.ini`
 - Sharp upscaling, Sharpen and FXAA
 - HD cursor and Motion Prediction
 - No intro
@@ -183,6 +185,7 @@ How D2Launcher updates depends on its installation:
 | --- | --- |
 | `-3dfx` | D2GL, which Median XL brings |
 | `-ddraw` | D2GL over DirectDraw |
+| `-3dfx -fullscreen false` | Median XL in a window |
 | `-3dfx -skiptobnet` | At the Median XL login |
 | `-3dfx -ns` | Without sound |
 | `gamemoderun %command% -3dfx` | With GameMode |
