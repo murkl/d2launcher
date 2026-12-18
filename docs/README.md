@@ -21,7 +21,7 @@
 - Set up by choosing one folder
 - Launch options as in Steam
 - Sharp graphics from the first start
-- Tweaks for D2GL, cnc-ddraw, D2MXLUtils, PlugY and the QOL Mod Pack
+- Tweaks for D2GL, cnc-ddraw, D2MXLUtils, D2Stats, PlugY and the QOL Mod Pack, started with the game
 - Diablo II with or without Median XL
 - Median XL with updates file by file, each checked, changed files kept
 - Recent Median XL versions at hand

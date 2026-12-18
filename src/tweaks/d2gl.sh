@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Installs D2GL of bayaraa.
-# Game: Diablo II
+# @description Installs D2GL of bayaraa.
+# @game Diablo II
+# @launch -3dfx
+# @conflicts cnc-ddraw
 set -euo pipefail
 
 fetch() {
@@ -30,5 +32,5 @@ if [[ ! -f $zip ]]; then
     mv -f "${zip}.part" "$zip"
 fi
 unzip -qo "$zip" -x '*.md' -d "$D2_DIR"
-echo 'Starts with the launch option -3dfx, the default.'
+echo 'Starts with the game.'
 echo 'Ctrl+O opens its settings in the game.'

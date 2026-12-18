@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Installs cnc-ddraw with its settings program.
+# @description Installs cnc-ddraw with its settings program.
+# @launch -ddraw
+# @conflicts d2gl
 set -euo pipefail
 
 fetch() {
@@ -30,5 +32,5 @@ fi
 # A reinstall keeps the settings.
 unzip -qo "$zip" -x ddraw.ini -d "$D2_DIR"
 unzip -qn "$zip" ddraw.ini -d "$D2_DIR"
-echo 'Starts with the launch option -ddraw.'
+echo 'Starts with the game.'
 echo 'Settings › cnc-ddraw Settings changes it.'

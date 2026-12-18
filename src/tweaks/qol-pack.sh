@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Installs Will Scarlet's QOL Mod Pack for 1.13d, with PlugY and D2GL.
-# Game: Diablo II
+# @description Installs Will Scarlet's QOL Mod Pack for 1.13d, with PlugY and D2GL.
+# @game Diablo II
+# @launch -direct -txt
 set -euo pipefail
 
 fetch() {
@@ -37,5 +38,5 @@ tar -xzf "$tarball" -C "$D2_DIR" --strip-components=2 --exclude='*/Diablo II/Bac
     "d2-plugy-qol-${commit}/Diablo II"
 # The game opens patch_d2.mpq, and beside it Wine ignores the pack's Patch_D2.mpq.
 [[ ! -f ${D2_DIR}/Patch_D2.mpq ]] || mv -f "${D2_DIR}/Patch_D2.mpq" "${D2_DIR}/patch_d2.mpq"
-echo 'Starts with the launch options -3dfx -direct -txt.'
+echo 'Starts with the game.'
 echo 'qol.ini and PlugY.ini hold its settings.'

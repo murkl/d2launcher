@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installs PlugY 14.03 with a shared and endless stash.
-# Game: Diablo II
+# @description Installs PlugY 14.03 with a shared and endless stash.
+# @game Diablo II
 set -euo pipefail
 
 # plugy.free.fr serves no https, so each zip is checked against its sha256.

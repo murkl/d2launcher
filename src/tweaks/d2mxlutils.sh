@@ -1,21 +1,32 @@
 #!/usr/bin/env bash
-# Installs D2MXLUtils, which the launch options start before the game.
-# Game: Median XL
+# @description Installs D2MXLUtils, which starts with the game.
+# @game Median XL
+# @launch D2MXLUtils/d2mxlutils.sh %command%
 set -euo pipefail
 
+# D2MXLUtils reads the game through ptrace, which Yama limits to parents.
+ptrace_allowed() {
+    [[ "$(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo 0)" == 0 ]]
+}
+
 # With arguments, as the launch options call the copy in the game folder, it
-# starts D2MXLUtils once and then the game.
+# starts D2MXLUtils once and then the game, the game alone where ptrace is limited.
 if (($#)); then
     here="$(dirname "$(readlink -f "$0")")"
-    # D2MXLUtils reads the game through ptrace, which Yama limits to parents.
-    if [[ "$(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo 0)" != 0 ]]; then
-        echo 'D2MXLUtils requires kernel.yama.ptrace_scope=0: sudo sysctl kernel.yama.ptrace_scope=0' >&2
-        exit 1
+    if ! ptrace_allowed; then
+        echo 'D2MXLUtils not started. It requires kernel.yama.ptrace_scope=0.' >&2
+        exec "$@"
     fi
     # Run in place, without FUSE, the AppImage stays where its updater replaces it.
     flock -n "${here}/d2mxlutils.lock" "${here}/d2mxlutils.AppImage" --appimage-extract-and-run \
         </dev/null >"${here}/d2mxlutils.log" 2>&1 &
     exec "$@"
+fi
+
+if ! ptrace_allowed; then
+    echo 'kernel.yama.ptrace_scope=0 required.' >&2
+    echo 'Run: sudo sysctl kernel.yama.ptrace_scope=0' >&2
+    exit 1
 fi
 
 fetch() {
@@ -25,6 +36,8 @@ fetch() {
 
 # The tested release with the sha256 of its AppImage. D2MXLUTILS_VERSION names
 # another, checked against the sha256 its release lists.
+# v1.27.8 starts but cannot read the game under Wine. Raise it to a release with
+# https://github.com/synonymouse/D2MXLUtils/pull/20.
 tested=v1.27.8
 version="${D2MXLUTILS_VERSION:-$tested}"
 if [[ ! $version =~ ^[A-Za-z0-9._-]+$ ]]; then
@@ -50,6 +63,4 @@ install -m 755 "$image" "${dir}.part/d2mxlutils.AppImage"
 install -m 755 "$0" "${dir}.part/d2mxlutils.sh"
 rm -rf "$dir"
 mv "${dir}.part" "$dir"
-echo 'Starts with the launch options:'
-echo "    ${dir/#"$HOME"/\~}/d2mxlutils.sh %command% -3dfx"
-echo 'Requires kernel.yama.ptrace_scope=0.'
+echo 'Starts with the game while kernel.yama.ptrace_scope is 0.'
