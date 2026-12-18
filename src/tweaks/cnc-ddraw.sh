@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# Installs cnc-ddraw with its settings program.
+# @description Installs cnc-ddraw with its settings program.
+# @launch -ddraw
+# @conflicts d2gl
 set -euo pipefail
 
 fetch() {
-    curl --proto '=https' --proto-redir '=https' -fsSL "$@"
+    curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --connect-timeout 10 \
+        --speed-limit 1024 --speed-time 60 "$@"
 }
 
 # The tested release with the sha256 of its zip. CNC_DDRAW_VERSION names another,
@@ -26,6 +29,8 @@ if [[ ! -f $zip ]]; then
     [[ -z $sum ]] || echo "${sum}  ${zip}.part" | sha256sum -c --quiet
     mv -f "${zip}.part" "$zip"
 fi
-unzip -qo "$zip" -d "$D2_DIR"
-echo 'Starts with the launch option -ddraw.'
+# A reinstall keeps the settings.
+unzip -qo "$zip" -x ddraw.ini -d "$D2_DIR"
+unzip -qn "$zip" ddraw.ini -d "$D2_DIR"
+echo 'Starts with the game.'
 echo 'Settings › cnc-ddraw Settings changes it.'

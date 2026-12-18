@@ -6,11 +6,12 @@ Every task runs through `make`.
 
 | Command | Does |
 | --- | --- |
-| `make deps` | Installs what the launcher needs, and the linter |
+| `make deps` | Installs what the launcher needs, and the linter, on Arch Linux |
 | `make run` | Starts the launcher against a home in `dist/` |
 | `make lint` | Checks the scripts |
 | `make package VERSION=5.3.0` | Builds the AUR package and the release tarball for a tag |
 | `make publish` | Pushes the package to the AUR |
+| `make clean` | Deletes `dist/` |
 
 **Note:** _`sudo make install` installs the launcher by hand, `sudo make uninstall` removes it again._
 
@@ -20,7 +21,8 @@ Every change follows these rules.
 
 - Keep `VERSION='{{VERSION}}'` in `src/d2launcher`. `make install` stamps the version of a release
 - Change `WINE_TAG`, `WINE_SHA256` and `WINE_VERSION` in `src/d2launcher` together
-- Start a tweak in `src/tweaks/` with a comment line that says what it does
+- Describe a tweak in `src/tweaks/` in its head, with the keys of **[➜ Custom Tweaks](REFERENCE.md#custom-tweaks)**
+- Keep a tweak to itself. Name another one only under `@conflicts`, in both, the launcher acts on it
 - Pin each download of a tweak to a tested version with its sha256, and let a variable in `tweak_env` name another
 - Keep a heading in `docs/REFERENCE.md` for each menu, its help button opens it
 
@@ -35,7 +37,7 @@ Every pull request lands on `main` as one squash commit under its title.
 
 Push a version tag on an up-to-date `main` to release. The release workflow runs `make lint`, `make package` and `make publish`, then creates the GitHub release with generated notes and the tarball for copies unpacked by hand.
 
-```
+```sh
 git tag 5.3.0 && git push origin 5.3.0
 ```
 

@@ -21,15 +21,15 @@
 - Set up by choosing one folder
 - Launch options as in Steam
 - Sharp graphics from the first start
-- Tweaks for D2GL, cnc-ddraw, D2MXLUtils, PlugY and the QOL Mod Pack
+- Tweaks for D2GL, cnc-ddraw, D2MXLUtils, D2Stats, PlugY and the QOL Mod Pack, started with the game
 - Diablo II with or without Median XL
-- Median XL with updates file by file, each checked, changed files kept
-- Recent Median XL versions at hand
+- Checked Median XL updates that keep changed files
+- Choice of recent Median XL versions
 - Repair of the game folder
 - Export and import of the saves
-- Bundled Wine, no 32-bit libraries
-- Versions of Wine and tools set in the settings
-- Runs on any x86_64 distribution and the Steam Deck
+- Own Wine, no 32-bit libraries
+- Choice of Wine and tweak versions
+- Runs on x86_64 distributions with glibc and the Steam Deck
 
 ## Installation
 
@@ -43,7 +43,7 @@ paru -S d2launcher
 
 ### Other Distributions
 
-Install what D2Launcher needs. Wine comes with it.
+Install the required packages:
 
 | Distribution | Command |
 | --- | --- |
@@ -51,13 +51,25 @@ Install what D2Launcher needs. Wine comes with it.
 | Fedora | `sudo dnf install zenity curl jq zip unzip` |
 | openSUSE | `sudo zypper install zenity curl jq zip unzip` |
 
-Unpack the newest **[➜ release](https://github.com/murkl/d2launcher/releases/latest)** and start `d2launcher` in it. It adds itself to the app menu.
+Download `d2launcher-<version>.tar.gz` from the newest **[➜ Release](https://github.com/murkl/d2launcher/releases/latest)**, unpack it into a permanent folder and start it:
 
-**Note:** _SteamOS brings everything D2Launcher needs. On the Steam Deck, unpack the release in Desktop Mode._
+```sh
+mkdir -p ~/Games
+tar -xzf ~/Downloads/d2launcher-*.tar.gz -C ~/Games
+~/Games/d2launcher-*/d2launcher
+```
+
+The first start adds **Diablo II** to the app menu.
+
+**Note:** _SteamOS brings the required packages. On the Steam Deck, unpack and start D2Launcher in Desktop Mode._
 
 ## First Start
 
-Start **Diablo II** from the app menu and choose the Diablo II folder. D2Launcher copies it and sets up Wine and Median XL. Then start the game with **Play**.
+Needs internet and free space for twice the Diablo II folder plus 3 GiB.
+
+1. Copy the Diablo II folder to the computer, from Windows usually `C:\Program Files (x86)\Diablo II`
+2. Start **Diablo II** from the app menu and choose the folder. D2Launcher copies it and downloads Wine and Median XL
+3. Start the game with **Play**
 
 <br>
 
