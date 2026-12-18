@@ -2,13 +2,18 @@
 
 **?** in a menu opens this page at the section of the menu.
 
-## Diablo II Alone
+| Menu | Does |
+| --- | --- |
+| Play | Starts the game, after setting up what is missing |
+| [Median XL](#median-xl) | Updates Median XL or installs another version |
+| [Tweaks](#tweaks) | Installs, enables and disables additions to the game |
+| [Saves](#saves) | Exports and imports the saves |
+| [Settings](#settings) | Configures and repairs the game, Wine and D2Launcher |
 
-With `median_xl=false`, **Play** builds the game folder anew from the store as Diablo II alone and starts it. With `median_xl=true`, it builds it with the newest stored Median XL version of the channel, so the setting switches back and forth, offline too.
+Two terms appear throughout:
 
-- Saves and files that `keep` names stay, other changed files go into the backup, those of tweaks too
-- Install the tweaks again after a switch
-- The Median XL menu stays off
+- **Store**: the copies of Diablo II and Median XL that D2Launcher keeps to rebuild the game folder
+- **Prefix**: the folder that holds the Windows environment of Wine, with its drive `C:` in `drive_c`
 
 ## Median XL
 
@@ -20,6 +25,14 @@ With `median_xl=false`, **Play** builds the game folder anew from the store as D
 - **Median XL › Check for Updates** asks the server at any time
 - **Median XL › Choose Version** installs a stored version, the installed one too. It shows once a version is stored
 - The store keeps the three newest versions of each channel and the installed one
+
+## Diablo II Alone
+
+Set `median_xl=false` in **Settings › Configuration** to play without Median XL, `median_xl=true` to return to it. The next **Play** rebuilds the game folder from the store, offline too.
+
+- Saves and files that `keep` names stay, other changed files go into the backup, those of tweaks too
+- Install the tweaks again after a switch
+- The Median XL menu is hidden
 
 ## Tweaks
 
@@ -39,6 +52,7 @@ A tweak is a script that changes the game folder. The menu names its game, and o
 - `plugy` opens the patcher of PlugY, and **Yes** installs it
 - `d2stats` keeps its settings, notifier rules and sounds in a reinstall
 - `d2mxlutils` needs permission to read the memory of the game. Without it, the tweak does not install and the game starts alone
+- **Settings › Repair Game** removes all tweaks
 
 Most distributions let a program read only the memory of programs it started itself. `d2mxlutils` needs this limit off. Turn it off for all programs of the user until the next reboot:
 
@@ -181,7 +195,7 @@ How D2Launcher updates depends on its installation:
 
 ## Wine
 
-The bundled Wine is Proton in the WoW64 build of [Kron4ek](https://github.com/Kron4ek/Wine-Builds). It needs x86_64 and glibc. Elsewhere `wine` names another Wine. `wine_version` names another release of Kron4ek. D2Launcher checks the tested one against its sha256 and its version, another against the sha256 its release lists. Another Wine backs up the saves at its first use, then updates the prefix and takes the saves along.
+The bundled Wine is Proton in the WoW64 build of [Kron4ek](https://github.com/Kron4ek/Wine-Builds). It needs x86_64 and glibc. On other systems, such as NixOS or Alpine Linux, set `wine` to another Wine. `wine_version` names another release of Kron4ek. D2Launcher checks the tested one against its sha256 and its version, another against the sha256 its release lists. Another Wine backs up the saves at its first use, then updates the prefix and takes the saves along.
 
 D2Launcher keeps Wine apart from the system:
 
@@ -228,9 +242,22 @@ Wine leaves out its fixme lines.
 
 ## Troubleshooting
 
-| Problem | Way Out |
+| Problem | Solution |
 | --- | --- |
 | Diablo II asks for its disc | Copy every `.mpq` of the discs into `~/.d2launcher/bin/diablo2` and name each in `keep` |
 | The game shows no picture | Install the OpenGL driver of the graphics card. The log names what Wine missed |
 | The Blizzard installer keeps **Agree** greyed out | Install Wine Gecko in the Wine that runs the installer |
 | The window is cut off in COSMIC | Float it with Super+G |
+
+## Uninstall
+
+Remove the package `d2launcher` with the package manager, or delete the unpacked folder. The game and the settings stay.
+
+> [!CAUTION]
+> The next command deletes the game, the settings, the backups and the saves. Export the saves first.
+
+Delete the data of D2Launcher:
+
+```sh
+rm -rf ~/.d2launcher ~/.cache/d2launcher ~/.local/share/applications/d2launcher.local.desktop
+```
