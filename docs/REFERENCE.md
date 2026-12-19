@@ -50,7 +50,7 @@ A tweak is a script that changes the game folder. The menu names its game, and o
 ### Installation
 
 - `plugy` opens the patcher of PlugY, and **Yes** installs it
-- `cnc-ddraw` starts in borderless fullscreen. In exclusive fullscreen, the picture can stay black after a change of windows
+- `cnc-ddraw` starts in borderless fullscreen and keeps the aspect ratio. Alt+Enter in the game puts it in a window. In exclusive fullscreen, the picture can stay black after a change of windows
 - `d2stats` needs a Vulkan driver. A reinstall keeps its settings, notifier rules and sounds
 - `d2stats` lifts the memory protection of the running game, which D2Stats needs under Wine. Use it online at your own risk
 - `d2mxlutils` needs permission to read the memory of the game. Without it, the tweak does not install and the game starts alone
@@ -88,6 +88,16 @@ echo 'kernel.yama.ptrace_scope=0' | sudo tee /etc/sysctl.d/99-d2mxlutils.conf
 - Sharp upscaling, Sharpen and FXAA
 - HD cursor and Motion Prediction
 - No intro
+
+### Widescreen
+
+The picture keeps its aspect ratio, with black bars beside a 4:3 one. Stretch it to the whole screen:
+
+- `cnc-ddraw`: turn off **Maintain aspect ratio** in **Tweaks › cnc-ddraw › Settings**
+- `d2gl`: press Ctrl+O in the game and turn on **Horizontal** in **Graphics › Stretched Viewport**
+- D2GL of Median XL: set `stretched_viewport=true` in `d2gl.ini`
+
+`qol-pack` plays in a widescreen resolution already. The other tweaks leave the picture as it is.
 
 ### Uninstallation
 

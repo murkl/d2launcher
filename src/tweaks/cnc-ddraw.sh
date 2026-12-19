@@ -32,11 +32,15 @@ if [[ ! -f $zip ]]; then
 fi
 # A reinstall keeps the settings. New ones start borderless: exclusive fullscreen
 # minimizes when another window takes the focus, and the picture can stay black.
+# Alt+Enter changes between this and a window. The picture keeps its aspect ratio.
 ini="${D2_DIR}/ddraw.ini"
 if [[ ! -f $ini ]]; then
     unzip -p "$zip" ddraw.ini |
-        sed -e '0,/^fullscreen=false/s//fullscreen=true/' -e '0,/^windowed=false/s//windowed=true/' >"${ini}.part"
-    if ! grep -q '^fullscreen=true' "${ini}.part" || ! grep -q '^windowed=true' "${ini}.part"; then
+        sed -e '0,/^fullscreen=false/s//fullscreen=true/' -e '0,/^windowed=false/s//windowed=true/' \
+            -e '0,/^toggle_upscaled=false/s//toggle_upscaled=true/' \
+            -e '0,/^maintas=false/s//maintas=true/' >"${ini}.part"
+    if ! grep -q '^fullscreen=true' "${ini}.part" || ! grep -q '^windowed=true' "${ini}.part" ||
+        ! grep -q '^toggle_upscaled=true' "${ini}.part" || ! grep -q '^maintas=true' "${ini}.part"; then
         rm "${ini}.part"
         echo 'Display settings of cnc-ddraw not found.' >&2
         exit 1
