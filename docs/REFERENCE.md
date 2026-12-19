@@ -155,6 +155,35 @@ It runs in a folder of its own, with these variables:
 
 A line `tweak_env=NAME=value` in the configuration adds another. What the tweak prints to standard output shows after **Install**, each line a paragraph, a line indented by four spaces in monospace under the one before. A failure shows the end of all it printed.
 
+### Fixes
+
+Fixed files replace those of a tweak, such as for a fix no release contains yet. **Install** and **Reinstall** put them in after the script. D2Launcher brings one:
+
+| Tweak | Version | Fixes |
+| --- | --- | --- |
+| D2Stats | 5.1.1 | Notifications that stay on the screen, [pull request 37](https://github.com/azadix/D2Stats/pull/37) |
+
+Set `tweak_fixes=false` in **Settings › Configuration** to leave out all fixes, custom ones too. **Reinstall** in a tweak then brings back its original files.
+
+Custom ones lie in `~/.d2launcher/tweaks/fixes` and come first. `fixes.csv` there has a line per file:
+
+```csv
+tweak,version,file,original_sha256,source
+d2stats,5.1.1,d2stats/d2stats_ui.dll,ed320eab8604778c35cd20a3f491df8b75f2ca17990694526a0a837363261243,https://github.com/azadix/D2Stats/pull/37/commits/d898932
+```
+
+| Column | Holds |
+| --- | --- |
+| `tweak` | ID of the tweak |
+| `version` | Version of the tool, part of the name of the archive |
+| `file` | Path in the game folder, without a comma |
+| `original_sha256` | sha256 of the file the fix replaces |
+| `source` | Link to the origin of the fix, optional |
+
+- The fixed files lie beside it in `<id>-<version>.tar.gz`, such as `d2stats-5.1.1.tar.gz`, without folders. Other files in it, such as licenses, stay out of the game folder
+- The sha256 decides which version fits. Without one, such as after an update of the tool, the tweak stays as installed. The log names the result
+- The files of a version go in together or not at all. Several originals of a file take a line each
+
 ## Saves
 
 The saves of Median XL and Diablo II lie apart:
@@ -199,6 +228,7 @@ How D2Launcher updates depends on its installation:
 | `median_xl` | `true` | Median XL on top of Diablo II |
 | `channel` | `public` | Median XL channel, `public` or `beta` |
 | `keep` | empty | File in the game folder that Median XL updates leave untouched, such as `ddraw.ini`. One per line |
+| `tweak_fixes` | `true` | [Fixes](#fixes) on top of the tweaks |
 | `tweak_env` | empty, the tested versions | Another version of a tweak, such as `tweak_env=D2GL_VERSION=v1.3.3`. One per line, [all tweaks](#versions) |
 
 ### Launch Options
@@ -256,7 +286,7 @@ Wine leaves out its fixme lines.
 | `~/.d2launcher/bin/diablo2` | The game, with Median XL as `median_xl` sets it |
 | `~/.d2launcher/bin/wine` | The bundled Wine |
 | `~/.d2launcher/patches` | Diablo II and the stored Median XL versions, each file once |
-| `~/.d2launcher/tweaks` | Custom tweaks |
+| `~/.d2launcher/tweaks` | Custom tweaks and fixes |
 | `~/.d2launcher/wineprefix` | The Wine prefix with the saves |
 | `~/.d2launcher/backup` | The saves before an import or a new Wine, and the files Replace, Reset, Uninstall or a switch of `median_xl` set aside, each under its date |
 | `~/.cache/d2launcher/tweaks` | The downloads of the tweaks |

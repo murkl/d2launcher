@@ -26,6 +26,7 @@ Every change follows these rules.
 - Keep a tweak to itself. Name another one only under `@conflicts`, in both, the launcher acts on it
 - Give a tweak what it needs in the launcher through a key in its head, never through its file name in `src/d2launcher`
 - Pin each download of a tweak to a tested version with its sha256, and let a variable in `tweak_env` name another
+- List a fix no release contains in `src/tweaks/fixes/fixes.csv`, after **[➜ Fixes](REFERENCE.md#fixes)**, with all columns. Pack the files and their licenses with `tar --owner=0 --group=0 --numeric-owner`
 - Keep a heading in `docs/REFERENCE.md` for each menu, its help button opens it
 
 ## Workflow

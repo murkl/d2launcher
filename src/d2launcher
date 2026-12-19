@@ -70,6 +70,7 @@ defaults() {
     wine_version="$WINE_TAG"
     prefix="${home}/wineprefix"
     median_xl=true
+    tweak_fixes=true
     keep=()
     tweak_env=()
 }
@@ -102,6 +103,9 @@ channel=public
 # File that Median XL updates leave untouched. One per line.
 #keep=ddraw.ini
 
+# Fixes on top of the tweaks. With false, Install and Reinstall leave them out.
+tweak_fixes=true
+
 # Version of a tweak. Without it, the tested one.
 EOF
     tweak_examples
@@ -118,7 +122,7 @@ tweak_examples() {
 # game folder they choose. A mistake leaves the values as they were and is in
 # problem, with its line.
 read_settings() {
-    local n=0 line key value launch_options channel wine wine_version prefix median_xl keep tweak_env
+    local n=0 line key value launch_options channel wine wine_version prefix median_xl tweak_fixes keep tweak_env
     defaults
     while IFS= read -r line || [[ -n $line ]]; do
         n=$((n + 1))
@@ -179,6 +183,13 @@ read_settings() {
             fi
             median_xl="${value:-$median_xl}"
             ;;
+        tweak_fixes)
+            if [[ -n $value && $value != true && $value != false ]]; then
+                problem="Line ${n}: tweak_fixes is true or false."
+                return 1
+            fi
+            tweak_fixes="${value:-$tweak_fixes}"
+            ;;
         keep)
             if [[ -n $value && ! $value =~ ^${FILE_NAME}$ ]]; then
                 problem="Line ${n}: keep is a file name of the game folder, such as ddraw.ini."
@@ -200,13 +211,13 @@ read_settings() {
             [[ -z $value ]] || tweak_env+=("$value")
             ;;
         *)
-            problem="Line ${n}: unknown setting ${key}. Settings: launch_options, wine, wine_version, prefix, median_xl, channel, keep, tweak_env."
+            problem="Line ${n}: unknown setting ${key}. Settings: launch_options, wine, wine_version, prefix, median_xl, channel, keep, tweak_fixes, tweak_env."
             return 1
             ;;
         esac
     done <"$1"
     declare -g launch_options="$launch_options" channel="$channel" wine="$wine" wine_version="$wine_version" \
-        prefix="$prefix" median_xl="$median_xl"
+        prefix="$prefix" median_xl="$median_xl" tweak_fixes="$tweak_fixes"
     declare -ga keep=("${keep[@]}") tweak_env=("${tweak_env[@]}")
 }
 
@@ -467,7 +478,7 @@ job() {
     bash -c 'source "$1"
         job_start
         eval "$2"
-        "${@:3}"' _ "${dir}/d2launcher" "$(declare -p run game channel wine wine_version prefix median_xl keep tweak_env)" "$@"
+        "${@:3}"' _ "${dir}/d2launcher" "$(declare -p run game channel wine wine_version prefix median_xl tweak_fixes keep tweak_env)" "$@"
 }
 
 # The start of a job in its bash: a failure stops it, and the log names the command.
@@ -1505,7 +1516,7 @@ run_tweak() {
     rm -rf "$work"
     mkdir -p "$work" "${cache}/tweaks"
     game_state >"${run}/before" || return 1
-    ui_progress "Installing $1" tweak_job "$2" "$work" || status=$?
+    ui_progress "Installing $1" tweak_job "$2" "$work" "${name%.sh}" || status=$?
     record_tweak "${name%.sh}" || return 1
     return "$status"
 }
@@ -1624,12 +1635,71 @@ remove_tweak() {
     rm -f "${lists}/$1"
 }
 
-# What a tweak prints goes into tweak.log and into the log.
+# Puts fixed files over those a tweak installed. fixes.csv names the originals they
+# replace, and <tweak>-<version>.tar.gz beside it holds the fixed ones. The first version
+# whose files all fit goes in whole, the custom ones before those D2Launcher brings.
+# None fits a newer release, such as one with the fix in it, which stays as installed.
+apply_fixes() {
+    local folder n tweak version sum name key new="$2/fixes" files versions tried=''
+    local -A sums
+    if [[ $tweak_fixes == false ]]; then
+        echo 'Fixes left out, tweak_fixes=false'
+        return 0
+    fi
+    for folder in "${user_tweaks}/fixes" "${dir}/tweaks/fixes"; do
+        [[ -f ${folder}/fixes.csv ]] || continue
+        n=0
+        versions=()
+        sums=()
+        while IFS=, read -r tweak version name sum _ || [[ -n $tweak ]]; do
+            n=$((n + 1))
+            [[ -n $tweak && $sum != original_sha256 ]] || continue
+            if [[ -z $version || -z $name || ! $sum =~ ^[0-9a-f]{64}$ ]]; then
+                echo "${folder}/fixes.csv, line ${n}: ${tweak},${version},${name},${sum}"
+                return 1
+            fi
+            [[ $tweak == "$1" ]] || continue
+            [[ " ${versions[*]} " == *" ${version} "* ]] || versions+=("$version")
+            sums["${version}/${name}"]+=" ${sum} "
+        done <"${folder}/fixes.csv"
+        for version in "${versions[@]}"; do
+            tried=1
+            files=()
+            rm -rf "$new"
+            mkdir "$new"
+            tar -xzf "${folder}/$1-${version}.tar.gz" --no-same-owner -C "$new"
+            for key in "${!sums[@]}"; do
+                name="${key#"${version}/"}"
+                [[ $name != "$key" ]] || continue
+                if [[ ! -f ${new}/${name##*/} ]]; then
+                    echo "${folder}/$1-${version}.tar.gz: no ${name##*/}"
+                    return 1
+                fi
+                [[ -f ${game}/${name} ]] || continue 2
+                ! cmp -s "${new}/${name##*/}" "${game}/${name}" || continue
+                sum="$(sha256sum <"${game}/${name}")"
+                [[ ${sums[$key]} == *" ${sum%% *} "* ]] || continue 2
+                files+=("$name")
+            done
+            for name in "${files[@]}"; do
+                cp "${new}/${name##*/}" "${game}/${name}.part"
+                cmp "${new}/${name##*/}" "${game}/${name}.part"
+                mv -f "${game}/${name}.part" "${game}/${name}"
+            done
+            echo "Fixes for $1 ${version} from ${folder}"
+            return 0
+        done
+    done
+    [[ -z $tried ]] || echo "No fixes for this version of $1"
+}
+
+# What a tweak prints goes into tweak.log and into the log. Its fixes come last.
 tweak_job() {
     (
         cd "$2"
         with_wine "${tweak_env[@]}" D2_DIR="$game" D2_CACHE="${cache}/tweaks" WINE="$wine" bash "$1" > >(tee tweak.out)
         wait "$!"
+        apply_fixes "$3" "$2"
     ) 2>&1 | tee "$2/tweak.log" | log_stream tweak
 }
 
@@ -2339,7 +2409,7 @@ main() {
     defaults
     migrate
     load_settings
-    log "Settings: launch_options=${launch_options} channel=${channel} wine=${wine} wine_version=${wine_version} prefix=${prefix} median_xl=${median_xl}"
+    log "Settings: launch_options=${launch_options} channel=${channel} wine=${wine} wine_version=${wine_version} prefix=${prefix} median_xl=${median_xl} tweak_fixes=${tweak_fixes}"
     menu_entry
     notify_update 9>&- &
     # A first start sets everything up, so the menu opens ready to play.
