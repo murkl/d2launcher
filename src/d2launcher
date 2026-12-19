@@ -907,6 +907,7 @@ copy_game() {
     # A read-only source would leave a game folder nothing can be installed into.
     cp -R --no-preserve=mode --reflink=auto "$1" "${game}.part"
     store_base "${game}.part"
+    mkdir -p "${game}.part/d2launcher-tweaks.files"
     mv "${game}.part" "$game"
 }
 
@@ -937,6 +938,7 @@ restore_base() {
         cp --reflink=auto "${patches}/files/${sum}" "${part}/${name}"
     done <"$base_list"
     (cd "$part" && LC_ALL=C sha1sum -c --quiet "$base_list")
+    mkdir "${part}/d2launcher-tweaks.files"
     mv "$part" "$game"
 }
 
@@ -1282,10 +1284,11 @@ choose_version() {
 # Every tweak with its state, game and description, both games without one.
 # A tweak for the other game than median_xl chooses stops before anything changes.
 # Otherwise it shows its script, runs on a game folder set up for its game, and
-# shows what it printed last. An installed one with launch options can be disabled.
+# shows what it printed last. An installed one with launch options can be disabled,
+# one with a list of its files uninstalled, and its settings program opened.
 tweaks_menu() {
     local -A path=() games=()
-    local name names rows choice answer output status buttons current='Diablo II'
+    local name names rows choice answer output status buttons program current='Diablo II'
     [[ $median_xl == false ]] || current='Median XL'
     tweak_paths
     mapfile -t names < <(printf '%s\n' "${!path[@]}" | sort)
@@ -1319,11 +1322,17 @@ tweaks_menu() {
         Installed) buttons=(--ok-label=Reinstall) ;;
         *) buttons=(--ok-label=Install) ;;
         esac
+        program="$(tweak_meta "${path[$choice]}" settings)"
+        [[ -z $program || ! -f ${game}/${program} ]] || buttons+=(--extra-button=Settings)
+        [[ -z $(tweak_state "$choice") || ! -f ${game}/d2launcher-tweaks.files/${choice} ]] ||
+            buttons+=(--extra-button=Uninstall)
         status=0
         answer="$(ui_text "$choice" --filename="${path[$choice]}" "${buttons[@]}" --cancel-label=Back)" || status=$?
         case $answer in
         Enable) enable_tweak "$choice" ;;
         Disable) disable_tweak "$choice" ;;
+        Settings) ready_wine && (cd "$(dirname "${game}/${program}")" && run_wine "${program##*/}") || true ;;
+        Uninstall) uninstall_tweak "$choice" ;;
         esac
         ((status == 0)) || continue
         ready_game || continue
@@ -1415,11 +1424,128 @@ tweak_state() {
 # A tweak runs in a folder of its own and finds the game in D2_DIR, the place for
 # its downloads in D2_CACHE and Wine in WINE. Its folder holds what it prints as
 # tweak.log, and its standard output alone, the message after Install, as tweak.out.
+# What it changed is recorded after a failure or Cancel too.
 run_tweak() {
-    local work="${run}/tweak"
+    local work="${run}/tweak" name="${2##*/}" status=0
     rm -rf "$work"
     mkdir -p "$work" "${cache}/tweaks"
-    ui_progress "Installing $1" tweak_job "$2" "$work"
+    game_state >"${run}/before" || return 1
+    ui_progress "Installing $1" tweak_job "$2" "$work" || status=$?
+    record_tweak "${name%.sh}" || return 1
+    return "$status"
+}
+
+# Each folder in the game folder, and each file with what changes when it is
+# written. Saves and the files of D2Launcher are left out, as no tweak owns them.
+game_state() {
+    (cd "$game" && find . -mindepth 1 \
+        \( -ipath ./save -o -path './d2launcher-*' -o -name $'*[\n\t]*' \) -prune -o \
+        -type d -printf '%P/\n' -o -printf '%P\t%i %C@\n') | LC_ALL=C sort
+}
+
+# The files a tweak wrote or removed since the state in before, and the folders it
+# made, go into its list in d2launcher-tweaks.files, beside those of its earlier
+# runs. A game folder without d2launcher-tweaks.files may hold changes of tweaks
+# nobody recorded, so it gets no list.
+record_tweak() {
+    local list="${game}/d2launcher-tweaks.files/$1"
+    [[ -d ${list%/*} ]] || return 0
+    game_state >"${run}/after" || return 1
+    {
+        LC_ALL=C comm -3 "${run}/before" "${run}/after" | sed -e 's/^\t//' -e 's/\t.*//'
+        [[ ! -f $list ]] || cat "$list"
+    } | LC_ALL=C sort -u >"${run}/files" || return 1
+    cp "${run}/files" "${list}.part" && mv -f "${list}.part" "$list"
+}
+
+# The files in the list of a tweak, those in its folders with what came later.
+tweak_files() {
+    local name
+    while IFS= read -r name; do
+        if [[ $name != */ ]]; then
+            printf '%s\n' "$name"
+        elif [[ -d ${game}/${name} ]]; then
+            (cd "$game" && find "$name" ! -type d)
+        fi
+    done <"$1"
+}
+
+# A file two tweaks write holds what the last one wrote, so the installed ones that
+# share files with the tweak run again, enabled or disabled as they are.
+uninstall_tweak() {
+    local state="${game}/d2launcher-tweaks" name names again=() note='' status
+    names="$(sharing_tweaks "$1")" || return 0
+    [[ -z $names ]] || mapfile -t again <<<"$names"
+    ((${#again[@]} == 0)) || note="$(part 'Installed again' "$(esc "${again[*]}")")"
+    ui_ask "Uninstall $1?$(part 'Backed up' "Its files, in $(path_text "$backups")")${note}" \
+        --ok-label=Uninstall --cancel-label=Cancel --default-cancel || return 0
+    ready_base || return 0
+    ((${#again[@]} == 0)) || ready_wine || return 0
+    step --no-cancel "Uninstalling $1" "$1 uninstall failed" remove_tweak "$1" "${again[@]}" || return 0
+    for name in "${again[@]}"; do
+        status=0
+        if [[ -f ${state}/${name} ]]; then
+            cp "${state}/${name}" "${run}/${name}.sh"
+        else
+            cp "${state}/${name}.off" "${run}/${name}.sh"
+        fi
+        run_tweak "$name" "${run}/${name}.sh" || status=$?
+        ((status == 0)) || ui_error "${name} failed with status ${status}\n\nInstall it again.$(log_hint)"
+    done
+    notify "$1 uninstalled"
+}
+
+# The installed tweaks that list a file of the one given, one per line.
+sharing_tweaks() {
+    local lists="${game}/d2launcher-tweaks.files" other shared
+    for other in "$lists"/*; do
+        [[ ${other##*/} != "$1" && -n $(tweak_state "${other##*/}") ]] || continue
+        shared="$(LC_ALL=C comm -12 <(tweak_files "${lists}/$1" | LC_ALL=C sort -u) <(tweak_files "$other" | LC_ALL=C sort -u))"
+        [[ -z $shared ]] || printf '%s\n' "${other##*/}"
+    done
+}
+
+# The files of a tweak go into a backup, and those of Diablo II and Median XL come
+# back from the store. A file keep names stays. The tweaks named after it are to run
+# again, so the backup takes a copy of their files first. The tweak counts as
+# installed until the end, so a run cut off can be repeated.
+remove_tweak() {
+    local state="${game}/d2launcher-tweaks" lists="${game}/d2launcher-tweaks.files" backup other sum name names
+    local -A original=()
+    backup="${backups}/$1-$(date +%Y%m%d-%H%M%S)"
+    while read -r sum name; do original[$name]=$sum; done < <(
+        cat "$base_list"
+        [[ ! -f ${game}/d2launcher-patch.sha1 ]] || cat "${game}/d2launcher-patch.sha1"
+    )
+    names="$(tweak_files "${lists}/$1" | sort -u)"
+    cd "$game"
+    for other in "${@:2}"; do
+        while IFS= read -r name; do
+            [[ -f $name ]] || continue
+            mkdir -p "$(dirname "${backup}/${name}")"
+            cp -a --reflink=auto -- "$name" "${backup}/${name}"
+        done < <(tweak_files "${lists}/${other}")
+    done
+    : >"${run}/read-back"
+    while IFS= read -r name; do
+        [[ -n $name ]] || continue
+        ! kept "$name" || continue
+        sum="${original[$name]:-}"
+        [[ -z $sum || ! -f $name || "$(sha1 "$name")" != "$sum" ]] || continue
+        if [[ -e $name || -L $name ]]; then
+            mkdir -p "$(dirname "${backup}/${name}")"
+            mv -- "$name" "${backup}/${name}"
+        fi
+        [[ -n $sum ]] || continue
+        from_store "$sum" "$name"
+        printf '%s  %s\n' "$sum" "$name" >>"${run}/read-back"
+    done <<<"$names"
+    [[ ! -s ${run}/read-back ]] || LC_ALL=C sha1sum -c --quiet "${run}/read-back"
+    while IFS= read -r name; do
+        [[ $name != */ || ! -d $name ]] || find "$name" -depth -type d -empty -delete
+    done <"${lists}/$1"
+    rm -f "${state}/$1" "${state}/$1.off"
+    rm -f "${lists}/$1"
 }
 
 # What a tweak prints goes into tweak.log and into the log.
@@ -1468,6 +1594,7 @@ build_folder() {
         printf '%s  %s\n' "${sums[$name]}" "$name"
     done >"$list"
     (cd "$part" && LC_ALL=C sha1sum -c --quiet "$list")
+    mkdir "${part}/d2launcher-tweaks.files"
     if [[ -n $mxl ]]; then
         cp "$mxl" "${part}/d2launcher-patch.sha1"
         printf '%s\n' "$tag" >"${part}/d2launcher-patch.version"
@@ -1708,14 +1835,12 @@ mxl_menu() {
     done
 }
 
-# cnc-ddraw Settings with its program in the game folder, Reinstall Wine for the
-# bundled one, the launcher update for a copy unpacked by hand.
+# Reinstall Wine for the bundled one, the launcher update for a copy unpacked by
+# hand.
 settings_menu() {
     local choice items
     while true; do
-        items=(Configuration 'Wine Configuration')
-        [[ ! -f "${game}/cnc-ddraw config.exe" ]] || items+=('cnc-ddraw Settings')
-        items+=('Run Program')
+        items=(Configuration 'Wine Configuration' 'Run Program')
         [[ ! -d $game ]] || items+=('Repair Game')
         [[ $wine != "${wine_home}/bin/wine" ]] || items+=('Reinstall Wine')
         ! portable || items+=('Update D2Launcher')
@@ -1723,7 +1848,6 @@ settings_menu() {
         case $choice in
         Configuration) edit_settings || true ;;
         'Wine Configuration') ready_wine && run_wine winecfg || true ;;
-        'cnc-ddraw Settings') ready_wine && (cd "$game" && run_wine 'cnc-ddraw config.exe') || true ;;
         'Run Program') run_program ;;
         'Repair Game') repair_game ;;
         'Reinstall Wine') reinstall_wine ;;

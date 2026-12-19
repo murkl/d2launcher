@@ -35,4 +35,6 @@ if ! grep -q 'PlugY.dll' "$target"; then
     echo "PlugY not installed. ${target##*/} stays unchanged." >&2
     exit 1
 fi
+# Patched by the QOL Pack already, the file still counts as one of this tweak.
+touch "$target"
 echo 'Change its settings in PlugY.ini.'
