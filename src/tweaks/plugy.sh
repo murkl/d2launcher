@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # @description Adds a shared and endless stash.
-# @game Diablo II
+# @game diablo2
+# @launch none
+# @conflicts none
+# @settings none
 set -euo pipefail
 
 # plugy.free.fr serves no https, so each zip is checked against its sha256.

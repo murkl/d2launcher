@@ -36,7 +36,7 @@ Set `median_xl=false` in **Settings › Configuration** to play without Median X
 
 ## Tweaks
 
-A tweak is a script that changes the game folder. The menu names its game, and one for the other game than `median_xl` chooses does not run. **Open** shows the script of a tweak, **Install** runs it. An installed tweak starts with the game. D2Launcher brings six:
+A tweak is a script that changes the game folder. The menu names its game, and one for the other game than `median_xl` chooses does not run. **Open** shows what a tweak does. **Install** and **Reinstall** show its script first, then run it. An installed tweak starts with the game. D2Launcher brings six:
 
 | Tweak | Installs | Settings |
 | --- | --- | --- |
@@ -95,7 +95,7 @@ The picture keeps its aspect ratio, with black bars beside a 4:3 one. Stretch it
 
 - `cnc-ddraw`: turn off **Maintain aspect ratio** in **Tweaks › cnc-ddraw › Settings**
 - `d2gl`: press Ctrl+O in the game and turn on **Horizontal** in **Graphics › Stretched Viewport**
-- D2GL of Median XL: set `stretched_viewport=true` in `d2gl.ini`
+- D2GL of Median XL: set `stretched_viewport=true` in `d2gl.ini`, or turn it on in the game under the graphics settings of Median XL
 
 `qol-pack` plays in a widescreen resolution already. The other tweaks leave the picture as it is.
 
@@ -123,21 +123,21 @@ A tweak installs a tested version. Set another in **Settings › Configuration**
 
 ### Custom Tweaks
 
-A custom tweak is `~/.d2launcher/tweaks/<name>.sh`. It replaces a tweak of the same name. Comments before its first code describe it:
+A custom tweak is `~/.d2launcher/tweaks/<name>.sh`. It replaces a tweak of the same name. Comments before its first code describe it. Every key is required, `none` stands for no value:
 
 ```sh
 #!/usr/bin/env bash
 # @description Installs Tool.
-# @game Median XL
-# @launch Tool/tool.sh %command%
+# @game median-xl
+# @launch tool/tool.sh %command%
 # @conflicts d2stats
-# @settings Tool/settings.exe
+# @settings tool/settings.exe
 ```
 
 | Key | Holds |
 | --- | --- |
 | `@description` | What the menu shows |
-| `@game` | `Median XL` or `Diablo II`. Without it, both |
+| `@game` | `median-xl`, `diablo2` or `all` |
 | `@launch` | Launch options it needs, a program in the game folder by its path there |
 | `@conflicts` | Name of a tweak that does not start together with it. One per line. One of the two is enough |
 | `@settings` | Windows program that **Settings** in the tweak opens, by its path in the game folder |

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # @description Draws the game with DirectDraw, for older graphics cards.
+# @game all
 # @launch -ddraw
 # @conflicts d2gl
 # @settings cnc-ddraw config.exe
