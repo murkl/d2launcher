@@ -2,6 +2,7 @@
 # @description Draws the game with DirectDraw, for older graphics cards.
 # @launch -ddraw
 # @conflicts d2gl
+# @settings cnc-ddraw config.exe
 set -euo pipefail
 
 fetch() {
@@ -43,4 +44,4 @@ if [[ ! -f $ini ]]; then
 fi
 unzip -qo "$zip" -x ddraw.ini -d "$D2_DIR"
 [[ ! -f ${ini}.part ]] || mv "${ini}.part" "$ini"
-echo 'Change its settings in Settings › cnc-ddraw Settings.'
+echo 'Change its settings in Tweaks › cnc-ddraw › Settings.'

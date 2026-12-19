@@ -6,7 +6,7 @@
 | --- | --- |
 | Play | Starts the game, after setting up what is missing |
 | [Median XL](#median-xl) | Updates Median XL or installs another version |
-| [Tweaks](#tweaks) | Installs, enables and disables additions to the game |
+| [Tweaks](#tweaks) | Installs, configures and uninstalls additions to the game |
 | [Saves](#saves) | Exports and imports the saves |
 | [Settings](#settings) | Configures and repairs the game, Wine and D2Launcher |
 
@@ -40,7 +40,7 @@ A tweak is a script that changes the game folder. The menu names its game, and o
 
 | Tweak | Installs | Settings |
 | --- | --- | --- |
-| `cnc-ddraw` | cnc-ddraw for `-ddraw` | **Settings › cnc-ddraw Settings**, `ddraw.ini` |
+| `cnc-ddraw` | cnc-ddraw for `-ddraw` | **Tweaks › cnc-ddraw › Settings**, `ddraw.ini` |
 | `d2gl` | D2GL for `-3dfx`, for Diablo II alone | Ctrl+O in the game, `d2gl.ini` |
 | `d2mxlutils` | D2MXLUtils for Median XL | Its own window, which also updates it |
 | `d2stats` | D2Stats for Median XL | Its own window, `D2Stats.exe.ini` |
@@ -89,6 +89,16 @@ echo 'kernel.yama.ptrace_scope=0' | sudo tee /etc/sysctl.d/99-d2mxlutils.conf
 - HD cursor and Motion Prediction
 - No intro
 
+### Uninstallation
+
+**Uninstall** in a tweak moves its files to the backup and restores the files of Diablo II and Median XL it replaced.
+
+- Installed tweaks that share files with it are installed again. The backup takes their files first
+- Files `keep` names stay
+- Settings written while playing, such as `d2gl.ini`, stay
+- Without the button, run **Settings › Repair Game** once and install the tweaks again
+- **Play** installs `d2gl` again while `-3dfx` needs it
+
 ### Versions
 
 A tweak installs a tested version. Set another in **Settings › Configuration**, one line per tweak, then install the tweak again:
@@ -111,6 +121,7 @@ A custom tweak is `~/.d2launcher/tweaks/<name>.sh`. It replaces a tweak of the s
 # @game Median XL
 # @launch Tool/tool.sh %command%
 # @conflicts d2stats
+# @settings Tool/settings.exe
 ```
 
 | Key | Holds |
@@ -119,6 +130,7 @@ A custom tweak is `~/.d2launcher/tweaks/<name>.sh`. It replaces a tweak of the s
 | `@game` | `Median XL` or `Diablo II`. Without it, both |
 | `@launch` | Launch options it needs, a program in the game folder by its path there |
 | `@conflicts` | Name of a tweak that does not start together with it. One per line. One of the two is enough |
+| `@settings` | Windows program that **Settings** in the tweak opens, by its path in the game folder |
 
 It runs in a folder of its own, with these variables:
 
@@ -152,7 +164,6 @@ An entry shows only where it applies.
 | --- | --- |
 | Configuration | Edits `~/.d2launcher/d2launcher.conf` |
 | Wine Configuration | Opens the Wine configuration of the prefix |
-| cnc-ddraw Settings | Opens the cnc-ddraw settings, after its tweak |
 | Run Program | Runs a Windows program in the prefix |
 | Repair Game | Rebuilds the game folder from the store |
 | Reinstall Wine | Downloads the bundled Wine again |
@@ -235,7 +246,7 @@ Wine leaves out its fixme lines.
 | `~/.d2launcher/patches` | Diablo II and the stored Median XL versions, each file once |
 | `~/.d2launcher/tweaks` | Custom tweaks |
 | `~/.d2launcher/wineprefix` | The Wine prefix with the saves |
-| `~/.d2launcher/backup` | The saves before an import or a new Wine, and the files Replace, Repair or a switch of `median_xl` set aside, each under its date |
+| `~/.d2launcher/backup` | The saves before an import or a new Wine, and the files Replace, Repair, Uninstall or a switch of `median_xl` set aside, each under its date |
 | `~/.cache/d2launcher/tweaks` | The downloads of the tweaks |
 | `~/.local/share/applications/d2launcher.local.desktop` | The menu entry of a copy unpacked by hand |
 
