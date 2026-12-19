@@ -8,4 +8,4 @@ Icon=d2launcher
 Terminal=false
 Categories=Game;RolePlaying;
 Keywords=Diablo;Median XL;MXL;PlugY;Tweaks;Wine;
-StartupWMClass=d2launcher
+StartupWMClass=steam_app_d2launcher

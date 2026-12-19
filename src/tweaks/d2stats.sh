@@ -16,6 +16,10 @@ if (($#)); then
     (
         cd "$here"
         "$wine" AutoIt3.exe unlock.au3 || echo "Unlocking the game failed with status $?"
+        # Asked to take the focus itself, D2Stats waits in Proton for the pointer, which
+        # the fullscreen game in front never lets go. The desktop gives it the focus instead.
+        "$wine" reg add 'HKCU\Software\Wine\AppDefaults\D2Stats.exe\X11 Driver' /v UseTakeFocus /d N /f ||
+            echo "Focus setting failed with status $?"
         WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+${WINEDLLOVERRIDES};}d3d11,dxgi=n,b" "$wine" D2Stats.exe &
         "$wine" AutoIt3.exe front.au3 || echo "D2Stats did not open, status $?"
     ) </dev/null >"${here}/d2stats.log" 2>&1 &

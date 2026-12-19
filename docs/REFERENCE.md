@@ -78,6 +78,7 @@ echo 'kernel.yama.ptrace_scope=0' | sudo tee /etc/sysctl.d/99-d2mxlutils.conf
 - **Disable** in a tweak stops it from starting with the game, its files stay. **Enable** brings it back
 - Enabling a tweak disables the ones it conflicts with, such as `cnc-ddraw` and `d2gl`
 - `plugy` is part of the game files and always starts
+- The game and the windows of its tweaks, such as D2Stats, are one app with the icon of D2Launcher. Switch between them as between the windows of an app, on GNOME with Alt and the key above Tab
 
 ### D2GL
 
