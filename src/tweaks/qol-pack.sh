@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# @description Adds Will Scarlet's QOL Mod Pack for 1.13d, with PlugY and D2GL.
+# @name QOL Mod Pack
+# @description Adds Will Scarlet's mods for 1.13d, with PlugY and D2GL.
 # @game diablo2
 # @launch -direct -txt
 # @conflicts none

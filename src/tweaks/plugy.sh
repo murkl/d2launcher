@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# @name PlugY
 # @description Adds a shared and endless stash.
 # @game diablo2
 # @launch none

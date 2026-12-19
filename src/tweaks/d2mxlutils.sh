@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# @name D2MXLUtils
 # @description Notifies of item drops.
 # @game median-xl
 # @launch d2mxlutils/d2mxlutils.sh %command%

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# @name D2GL
 # @description Draws the game with OpenGL and adds shaders.
 # @game diablo2
 # @launch -3dfx

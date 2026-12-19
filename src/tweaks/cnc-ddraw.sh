@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# @name cnc-ddraw
 # @description Draws the game with DirectDraw, for older graphics cards.
 # @game all
 # @launch -ddraw

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# @name D2Stats
 # @description Shows character stats and notifies of item drops.
 # @game median-xl
 # @launch d2stats/d2stats.sh %command%
