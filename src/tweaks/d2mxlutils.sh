@@ -3,9 +3,7 @@
 # @description Notifies of item drops.
 # @game median-xl
 # @wrapper d2mxlutils/d2mxlutils.sh
-# @options none
 # @conflicts d2stats
-# @settings none
 set -euo pipefail
 
 # D2Stats hangs beside D2MXLUtils, which drops signals Wine sends to the game, and
@@ -15,6 +13,16 @@ set -euo pipefail
 # D2MXLUtils reads the game through ptrace, which Yama limits to parents.
 ptrace_allowed() {
     [[ "$(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo 0)" == 0 ]]
+}
+
+# Whether the permission outlasts a reboot, by the files as systemd applies them.
+ptrace_permanent() {
+    local value
+    [[ -e /proc/sys/kernel/yama/ptrace_scope ]] || return 0
+    value="$(systemd-analyze cat-config sysctl.d 2>/dev/null |
+        sed -nE 's|^[[:space:]]*-?kernel[./]yama[./]ptrace_scope[[:space:]]*=[[:space:]]*([0-9]+).*|\1|p' |
+        tail -n 1)"
+    [[ $value == 0 ]]
 }
 
 # With arguments, as @wrapper calls the copy in the game folder, it
@@ -35,7 +43,7 @@ if (($#)); then
 fi
 
 if ! ptrace_allowed; then
-    echo '! Memory access required: Allow D2MXLUtils to read the game:'
+    echo '! Memory access required: Allow D2MXLUtils to read the game until the next reboot:'
     echo '    sudo sysctl kernel.yama.ptrace_scope=0'
     exit 1
 fi
@@ -81,5 +89,9 @@ EOF
 install -m 755 "$0" "${dir}.part/d2mxlutils.sh"
 rm -rf "$dir"
 mv "${dir}.part" "$dir"
-echo '! Required after each reboot: Allow D2MXLUtils to read the game:'
-echo '    sudo sysctl kernel.yama.ptrace_scope=0'
+if ! ptrace_permanent; then
+    echo '! Required after each reboot: Allow D2MXLUtils to read the game:'
+    echo '    sudo sysctl kernel.yama.ptrace_scope=0'
+    echo 'Or permanently: Any program of the user can then always read the memory of the others.'
+    echo "    echo 'kernel.yama.ptrace_scope=0' | sudo tee /etc/sysctl.d/99-d2mxlutils.conf"
+fi

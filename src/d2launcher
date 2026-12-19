@@ -29,8 +29,6 @@ DOCS_URL='https://github.com/murkl/d2launcher/blob/main/docs/REFERENCE.md'
 BACK='←'
 # A rust that light and dark themes both keep legible.
 ACCENT='#C8401A'
-# What the head of a tweak holds, each of them.
-TWEAK_KEYS=(name description game wrapper options conflicts settings)
 
 REQUIRES=(zenity curl jq unzip zip tar xz sha1sum sha256sum flock)
 # Without every MPQ of a full installation, Diablo II asks for its disc.
@@ -58,6 +56,7 @@ places() {
     base_list="${patches}/diablo2.list"
     user_tweaks="${home}/tweaks"
     backups="${home}/backup"
+    saves_backups="${backups}/saves"
     cache="${XDG_CACHE_HOME:-${HOME}/.cache}/d2launcher"
     icon="${dir}/d2launcher.svg"
 }
@@ -639,10 +638,7 @@ ready_wine() {
         step 'Downloading Wine' 'Wine installation failed' install_wine || return 1
     fi
     if ! prefix_current; then
-        if has_saves; then
-            step 'Backing up the saves' 'Saves backup failed' \
-                zip_saves "$(saves_backup)" || return 1
-        fi
+        ! has_saves || step 'Backing up the saves' 'Saves backup failed' backup_saves || return 1
         [[ ! -f ${prefix}/system.reg ]] ||
             action=(--update 'Updating the Wine prefix' 'Wine prefix update failed')
         if ! step --no-cancel "${action[@]:1}" setup_prefix "${action[0]}"; then
@@ -704,11 +700,11 @@ install_wine() {
 # Where the game keeps the characters. Median XL keeps them in %APPDATA%,
 # Diablo II 1.14 in Saved Games, both under the user the prefix's registry
 # names: steamuser for Proton's Wine, the login for others. Diablo II before
-# 1.14, which still has a D2Client.dll, keeps them in the game folder.
+# 1.14 keeps them in the game folder.
 saves() {
     local user
     user="$(wine_user)"
-    if [[ $median_xl == false && -f ${game}/D2Client.dll ]]; then
+    if [[ $median_xl == false ]] && before_1_14; then
         printf '%s/save' "$game"
         return 0
     fi
@@ -716,6 +712,16 @@ saves() {
         printf '%s/drive_c/users/%s/AppData/Roaming/MedianXL' "$prefix" "$user"
     else
         printf '%s/drive_c/users/%s/Saved Games/Diablo II' "$prefix" "$user"
+    fi
+}
+
+# Whether Diablo II is older than 1.14, which dropped D2Client.dll. Median XL brings
+# one, so until it is removed the list of Diablo II in the store counts.
+before_1_14() {
+    if [[ -n $(installed_tag) && -f $base_list ]]; then
+        grep -qi '  d2client\.dll$' "$base_list"
+    else
+        [[ -f ${game}/D2Client.dll ]]
     fi
 }
 
@@ -729,8 +735,9 @@ has_saves() {
     has_files "$(saves)"
 }
 
+# The folder or one in it can be a link, such as to a synced folder.
 has_files() {
-    [[ -n $(find "$1" -type f -print -quit 2>/dev/null) ]]
+    [[ -n $(find -L "$1" -type f -print -quit 2>/dev/null) ]]
 }
 
 run_program() {
@@ -780,9 +787,42 @@ ready_mxl() {
 # does not start. Game.exe, as Diablo II.exe of 1.13 ends at once with status 1
 # and leaves the game running.
 start_game() {
+    local watcher status=0
+    # Before an update of Median XL, so the name holds the version they were played with.
+    ! has_saves || step 'Backing up the saves' 'Saves backup failed' backup_game || true
     ready || return 0
-    launch Game.exe || return 0
+    set -m
+    backup_while_playing </dev/null >/dev/null 2>&1 9>&- &
+    watcher=$!
+    set +m
+    launch Game.exe || status=$?
+    kill -- -"$watcher" 2>/dev/null || true
+    wait "$watcher" 2>/dev/null || true
+    ((status == 0)) || return 0
+    ! has_saves || step 'Backing up the saves' 'Saves backup failed' backup_game || true
     exit 0
+}
+
+# The saves every ten minutes until the game ends, or the launcher where it is
+# killed. A failure is in the log only, as a dialog would cover the game.
+backup_while_playing() {
+    while sleep 600 && kill -0 "$$" 2>/dev/null; do
+        if has_saves && saves_at_rest; then
+            job backup_game 2>&1 | log_stream launcher || true
+        fi
+    done
+}
+
+# Waits up to a minute until the game wrote no save for ten seconds, so a backup
+# never holds half a save. A time in the future is none of the game.
+saves_at_rest() {
+    local _
+    for _ in {1..6}; do
+        [[ -n $(find -L "$(saves)" -type f -newermt '-10 seconds' ! -newermt '1 minute' -print -quit) ]] || return 0
+        sleep 10
+    done
+    log 'Saves not backed up, the game keeps writing'
+    return 1
 }
 
 # Sets programs and options of the caller to what the game starts with. The
@@ -1338,10 +1378,10 @@ prune_store() {
 # A tweak for the other game than median_xl chooses leads to the configuration only.
 # Otherwise it shows its head, then its script, runs on a game folder set up for its game, and
 # shows what it printed last. An installed one that starts with the game can be disabled,
-# one with a list of its files uninstalled, and its settings program opened.
+# one with a list of its files uninstalled, and the programs it names opened.
 tweaks_menu() {
     local -A path=() games=()
-    local name names title rows choice answer output status state actions buttons program missing needs reason current
+    local name names title rows choice answer output status state actions buttons program needs reason current update
     tweak_paths
     mapfile -t names < <(for name in "${!path[@]}"; do printf '%s\t%s\n' "$(tweak_name "$name")" "$name"; done | sort -f | cut -f 2)
     while true; do
@@ -1351,18 +1391,15 @@ tweaks_menu() {
         rows=()
         for name in "${names[@]}"; do
             games[$name]="$(tweak_meta "${path[$name]}" game)"
-            rows+=("$name" "$(tweak_name "$name")" "$(tweak_state "$name")" "$(game_name "${games[$name]}")" "$(tweak_meta "${path[$name]}" description)")
+            status="$(tweak_state "$name")"
+            ! tweak_outdated "$name" "${path[$name]}" || status+=', update available'
+            rows+=("$name" "$(tweak_name "$name")" "$status" "$(game_name "${games[$name]}")" "$(tweak_meta "${path[$name]}" description)")
         done
-        choice="$(ui_menu --column=ID Tweaks "$BACK" --width=880 --ok-label=Open --hide-column=1 --column=Tweak --column=Status --column=Game --column=Description "${rows[@]}")"
+        choice="$(ui_menu --column=ID Tweaks "$BACK" --width=880 --hide-column=1 --column=Tweak --column=Status --column=Game --column=Description "${rows[@]}")"
         [[ -n $choice ]] || return 0
         title="$(tweak_name "$choice")"
-        missing="$(missing_keys "${path[$choice]}")"
-        if [[ -n $missing ]]; then
-            ui_error "$(esc "$title")$(alert_part 'Header incomplete' "A key without a value holds $(code none).")$(part 'Missing keys' "<tt>${missing}</tt>")$(part 'Install script' "$(path_text "${path[$choice]}")")" --width=600
-            continue
-        fi
         case ${games[$choice]} in
-        all | "$current") needs='' ;;
+        '' | all | "$current") needs='' ;;
         median-xl) needs=true reason='Not available without Median XL' ;;
         diablo2) needs=false reason='Not available with Median XL' ;;
         *)
@@ -1378,8 +1415,11 @@ tweaks_menu() {
         # zenity draws the way back, the OK button and the others, in this order.
         state="$(tweak_state "$choice")"
         actions=()
-        program="$(tweak_meta "${path[$choice]}" settings)"
-        [[ -z $program || ! -f ${game}/${program} ]] || actions+=(Settings)
+        # Each of the two buttons has the key of its name.
+        for answer in Open Settings; do
+            program="$(tweak_meta "${path[$choice]}" "${answer,,}")"
+            [[ -z $program || ! -f ${game}/${program} ]] || actions+=("$answer")
+        done
         case $state in
         Enabled) actions+=(Disable) ;;
         Disabled) actions+=(Enable) ;;
@@ -1388,11 +1428,13 @@ tweaks_menu() {
         esac
         [[ -z $state ]] || actions+=(Reinstall)
         [[ -z $state || ! -f ${game}/d2launcher-tweaks.files/${choice} ]] || actions+=(Uninstall)
+        update=''
+        ! tweak_outdated "$choice" "${path[$choice]}" || update="$(alert_part 'Update available' 'Reinstall the tweak.')"
         buttons=("${actions[@]/#/--extra-button=}")
         buttons[0]="--ok-label=${actions[0]}"
         while true; do
             # Only a question takes the way back as its default, which Enter chooses.
-            answer="$(ui_ask "$(tweak_info "$choice" "${path[$choice]}")" --width=600 --default-cancel \
+            answer="$(ui_ask "$(tweak_info "$choice" "${path[$choice]}")${update}" --width=600 --default-cancel \
                 --cancel-label="$BACK" "${buttons[@]}")" && answer="${actions[0]}" || true
             [[ $answer == Install || $answer == Reinstall ]] || break
             # The script before it runs. The way back leads to the question.
@@ -1402,7 +1444,10 @@ tweaks_menu() {
         case $answer in
         Enable) enable_tweak "$choice" ;;
         Disable) disable_tweak "$choice" ;;
-        Settings) ready_wine && (cd "$(dirname "${game}/${program}")" && run_wine "${program##*/}") || true ;;
+        Open | Settings)
+            program="$(tweak_meta "${path[$choice]}" "${answer,,}")"
+            ready_wine && (cd "$(dirname "${game}/${program}")" && run_wine "${program##*/}") || true
+            ;;
         Uninstall) uninstall_tweak "$choice" ;;
         esac
         [[ $answer == Install || $answer == Reinstall ]] || continue
@@ -1414,9 +1459,9 @@ tweaks_menu() {
         ((status != 130)) || continue
         if ((status == 0)); then
             register_tweak "$choice" "${path[$choice]}"
-            ui_info "$(esc "$title") installed$(tweak_message "${run}/tweak/tweak.message")" --width=600
+            ui_info "$(esc "$title") installed$(tweak_message "${run}/tweak/tweak.message")" --width=720
         elif grep -qs '^! ' "${run}/tweak/tweak.out"; then
-            ui_error "$(esc "$title") not installed$(tweak_message "${run}/tweak/tweak.out")" --width=600
+            ui_error "$(esc "$title") not installed$(tweak_message "${run}/tweak/tweak.out")" --width=720
         else
             output="$(tail -n 12 "${run}/tweak/tweak.log")"
             ui_error "$(esc "$title") failed with status ${status}${output:+$(part Output "<tt>$(esc "$output")</tt>")}$(log_hint)" --width=600
@@ -1430,16 +1475,17 @@ tweaks_menu() {
 tweak_paths() {
     local file name
     for file in "${dir}"/tweaks/*.sh "${user_tweaks}"/*.sh; do
+        [[ -f $file ]] || continue
         name="${file##*/}"
         path[${name%.sh}]="$file"
     done
 }
 
 # What the head of a tweak says under a key, one line each: "# @key value" in the
-# comments before the first code, nothing for none. docs/REFERENCE.md#custom-tweaks
-# lists the keys.
+# comments before the first code, nothing for a key left out or empty.
+# docs/REFERENCE.md#custom-tweaks lists the keys.
 tweak_meta() {
-    sed -n -e '/^#/!q' -e "/^# @$2 none\$/d" -e "s/^# @$2 //p" "$1"
+    sed -n -e '/^#/!q' -e 's/[[:space:]]*$//' -e "s/^# @$2  *\([^ ]\)/\1/p" "$1"
 }
 
 # The name of a tweak in the interface, its id for one whose script is gone or
@@ -1464,18 +1510,20 @@ game_name() {
     case $1 in
     median-xl) printf 'Median XL' ;;
     diablo2) printf 'Diablo II' ;;
-    all) printf All ;;
+    '' | all) printf All ;;
     *) printf '%s' "$1" ;;
     esac
 }
 
-# The head of a tweak as a message, without what holds none.
+# The head of a tweak as a message.
 tweak_info() {
-    local wrapper options others
+    local description wrapper options others
     mapfile -t others < <(tweak_meta "$2" conflicts)
+    description="$(tweak_meta "$2" description)"
     wrapper="$(tweak_meta "$2" wrapper)"
     options="$(tweak_meta "$2" options)"
-    printf '%s\\n\\n%s' "$(esc "$(tweak_name "$1")")" "$(esc "$(tweak_meta "$2" description)")"
+    esc "$(tweak_name "$1")"
+    [[ -z $description ]] || printf '\\n\\n%s' "$(esc "$description")"
     part Game "$(game_name "$(tweak_meta "$2" game)")"
     [[ -z $wrapper ]] || part 'Game wrapper' "<tt>$(esc "$wrapper")</tt>\\n$(hint 'Starts the game while the tweak is enabled')"
     [[ -z $options ]] || part 'Game options' "<tt>$(esc "$options")</tt>\\n$(hint 'Set automatically while the tweak is enabled')"
@@ -1512,22 +1560,19 @@ message_part() {
     fi
 }
 
-# The keys the head of a tweak lacks or leaves empty, separated by spaces.
-missing_keys() {
-    local key missing=()
-    for key in "${TWEAK_KEYS[@]}"; do
-        [[ -n $(sed -n -e '/^#/!q' -e "/^# @${key} *[^ ]/p" "$1") ]] || missing+=("@${key}")
-    done
-    printf '%s' "${missing[*]}"
-}
-
 # An installed tweak is a copy of its script in d2launcher-tweaks of the game
 # folder, named .off when disabled. A game folder built anew has neither.
 register_tweak() {
-    local state="${game}/d2launcher-tweaks"
+    local state="${game}/d2launcher-tweaks" before
+    before="$(tweak_state "$1")"
     mkdir -p "$state"
     cp "$2" "${state}/$1.off"
-    enable_tweak "$1"
+    if [[ $before == Disabled ]]; then
+        # One left by an interrupted install would start with the game.
+        rm -f "${state}/$1"
+    else
+        enable_tweak "$1"
+    fi
 }
 
 # Enabling a tweak disables the enabled ones it conflicts with, whichever of the
@@ -1570,6 +1615,13 @@ tweak_state() {
     elif [[ -f $file ]]; then
         if [[ -n $(tweak_meta "$file" wrapper)$(tweak_meta "$file" options) ]]; then printf Enabled; else printf Installed; fi
     fi
+}
+
+# Whether an installed tweak differs from its script, as after an update of D2Launcher.
+tweak_outdated() {
+    local file="${game}/d2launcher-tweaks/$1"
+    [[ -f $file ]] || file+=.off
+    [[ -f $file ]] && ! cmp -s "$file" "$2"
 }
 
 # Runs a tweak, its name and its script given, in a folder of its own. It finds the
@@ -1847,13 +1899,22 @@ build_folder() {
     rm -rf "$old"
 }
 
-# The savegames as a zip: for an export, and in the backup folder before
-# something could change them.
+# The savegames as a zip, for an export and a backup, in place once it holds what
+# the game has.
 zip_saves() {
     mkdir -p "${1%/*}"
     rm -f "$1.part"
     (cd "$(saves)" && zip -qr0 "$1.part" .)
+    holds_saves "$1.part"
     mv -f "$1.part" "$1"
+}
+
+# Whether a zip holds the saves as they are.
+holds_saves() {
+    # rm does not empty a read-only folder of the saves.
+    [[ ! -d ${run}/saves ]] || chmod -R u+rwX "${run}/saves"
+    rm -rf "${run:?}/saves"
+    unzip -qo "$1" -d "${run}/saves" && diff -rq "${run}/saves" "$(saves)" >/dev/null
 }
 
 # The name of a saves zip: the game it is for with its version, or the pattern
@@ -1869,38 +1930,126 @@ saves_name() {
     printf 'd2launcher-%s-%ssave' "$for" "${1:-${version:+${version}-}}"
 }
 
-saves_backup() {
-    printf '%s/%s-%(%Y-%m-%d-%H%M%S)T.zip' "$backups" "$(saves_name)" -1
+# The names of the backups of this game's saves, the newest first. A name ends in
+# the time, and in -protected after it for one that stays. An export has no seconds.
+list_backups() {
+    [[ -d $saves_backups ]] || return 0
+    find -H "$saves_backups" -maxdepth 1 -type f -name "$(saves_name '*')-*.zip" -printf '%f\n' |
+        sed -nE 's/.*-([0-9]{4}(-[0-9]{2}){2}-[0-9]{6})(-protected)?\.zip$/\1\t&/p' | sort -r | cut -f 2-
+}
+
+# The saves into a backup, unless the newest one holds the same.
+backup_saves() {
+    local newest
+    mkdir -p "$saves_backups"
+    # What a backup cut off at the end of a game left.
+    rm -f "${saves_backups:?}"/*.zip.part
+    newest="$(list_backups | sed -n 1p)"
+    if [[ -n $newest ]] && holds_saves "${saves_backups}/${newest}"; then
+        return 0
+    fi
+    zip_saves "${saves_backups}/$(saves_name)-$(printf '%(%Y-%m-%d-%H%M%S)T' -1).zip"
+    log 'Saves backed up'
+}
+
+# A backup around a game. Only these remove old ones, so a restore keeps the one it
+# reads.
+backup_game() {
+    backup_saves
+    prune_backups
+}
+
+# The 20 newest backups of a game stay, and the last one of each of the 30 last days
+# that have one. A protected one stays and does not count.
+prune_backups() {
+    local name day last='' count=0 days=0
+    while IFS= read -r name; do
+        count=$((count + 1))
+        day="${name: -21:10}"
+        if [[ $day != "$last" ]]; then
+            last="$day"
+            days=$((days + 1))
+            ((days > 30)) || continue
+        fi
+        ((count > 20)) || continue
+        rm -f "${saves_backups:?}/${name:?}"
+        log "Old saves backup removed: ${name}"
+    done < <(list_backups | sed '/-protected\.zip$/d')
+}
+
+# The characters in the backups given, a line each: the backup, a tab, then names and
+# levels, the one played last first. A character starts with 55 AA 55 AA, its format,
+# and since 1.09 (92) has its level in byte 43.
+backup_characters() {
+    local name into="${run:?}/characters"
+    rm -rf "${run:?}/characters"
+    mkdir "$into"
+    for name; do
+        unzip -qoC "${saves_backups}/${name}" '*.d2s' -d "${into}/${name}" 2>/dev/null || true
+    done
+    find "$into" -type f -iname '*.d2s' -printf '%T@\t%P\0' | sort -zrn | cut -zf 2- >"${into}.list"
+    chmod -R u+rwX "$into"
+    # A crash can leave an empty file, which head would leave out.
+    find "$into" -type f -size -44c -exec truncate -s 44 {} +
+    paste <(cd "$into" && xargs -0r head -qc 44 <"${into}.list" | od -An -v -tu1 -w44) <(tr '\0' '\n' <"${into}.list") |
+        awk -F '\t' 'NF == 2 {
+            split($1, byte, " ")
+            backup = name = $2
+            sub(/\/.*/, "", backup)
+            sub(/.*\//, "", name)
+            sub(/\.[^.]*$/, "", name)
+            if (byte[1] != 85 || byte[2] != 170 || byte[3] != 85 || byte[4] != 170) name = name " (damaged)"
+            else if (byte[5] >= 92) name = name " " byte[44]
+            if (backup in list) list[backup] = list[backup] ", " name
+            else list[backup] = name
+        } END { for (backup in list) print backup "\t" list[backup] }'
+}
+
+# Sets date, version and status of the caller to what the name of a backup says.
+read_backup() {
+    local time="${1%.zip}"
+    status=''
+    [[ $time != *-protected ]] || status=Protected
+    time="${time%-protected}"
+    version="${time#d2launcher-*-}"
+    version="${version%save-*}"
+    version="${version%-}"
+    time="${time: -17}"
+    date="${time:0:10} ${time:11:2}:${time:13:2}"
 }
 
 export_saves() {
     local folder file
     folder="$(ui_file "$HOME" --directory)" || return 0
     file="${folder}/$(saves_name)-$(date '+%Y-%m-%d-%H%M').zip"
-    step 'Exporting the saves' 'Export failed' zip_saves "$file" || return 0
+    if ! step 'Exporting the saves' 'Export failed' zip_saves "$file"; then
+        rm -f "${file}.part"
+        return 0
+    fi
     ui_info "Saves exported$(part File "$(path_text "$file")")"
 }
 
-# Imported savegames replace those of the same name. Those go into the backup
-# folder first.
 import_saves() {
-    local file saved
-    ready_wine || return 0
+    local file
     file="$(ui_file "$HOME" --file-filter="Saves | $(saves_name '*')-*.zip")" || return 0
-    if ! unzip -tq "$file" >/dev/null; then
-        ui_error "Zip file unreadable$(part File "$(path_text "$file")")"
-        return 0
+    replace_saves "$file" 'Importing the saves' 'Import failed' || return 0
+    ui_info 'Saves imported'
+}
+
+# The saves of a zip replace those of the same name, the others stay. The current
+# ones go into a backup first.
+replace_saves() {
+    local failed="$3"
+    if ! unzip -tq "$1" >/dev/null; then
+        ui_error "Zip file unreadable$(part File "$(path_text "$1")")"
+        return 1
     fi
-    saved="$(saves_backup)"
+    ready_wine || return 1
     if has_saves; then
-        step 'Backing up the saves' 'Import failed' zip_saves "$saved" || return 0
+        step 'Backing up the saves' "$3" backup_saves || return 1
+        failed+="$(part 'Previous saves' 'In the newest backup')"
     fi
-    step --no-cancel 'Importing the saves' 'Import failed' unzip_saves "$file" || return 0
-    if [[ -f $saved ]]; then
-        ui_info "Saves imported$(part 'Previous saves' "$(path_text "$saved")")"
-    else
-        ui_info 'Saves imported'
-    fi
+    step --no-cancel "$2" "$failed" unzip_saves "$1"
 }
 
 unzip_saves() {
@@ -2035,7 +2184,7 @@ main_menu() {
         [[ $median_xl == false ]] || items+=('Median XL' 'Updates Median XL or installs another version')
         items+=(
             Tweaks 'Installs and configures additions to the game'
-            Saves 'Exports and imports the saves'
+            Saves 'Restores, exports and imports the saves'
             Settings 'Configures the game, Wine and D2Launcher'
         )
         choice="$(ui_menu Menu Exit --column=Description "${items[@]}")"
@@ -2108,20 +2257,49 @@ settings_menu() {
     done
 }
 
-# Export with saves.
+# The backups of the saves, the newest first. Export only with saves.
 saves_menu() {
-    local choice items
+    local -A characters
+    local choice names name list rows buttons date version status
     while true; do
-        items=()
-        ! has_saves || items+=(Export 'Saves the characters to a zip file')
-        items+=(Import 'Restores the characters from a zip file')
-        choice="$(ui_menu Saves "$BACK" --column=Description "${items[@]}")"
+        mapfile -t names < <(list_backups)
+        characters=()
+        while IFS=$'\t' read -r name list; do
+            characters[$name]="$list"
+        done < <(backup_characters "${names[@]}")
+        rows=()
+        for name in "${names[@]}"; do
+            read_backup "$name"
+            rows+=("$name" "$date" "$version" "$status" "${characters[$name]:-}")
+        done
+        ((${#rows[@]})) || rows=(none 'No backups yet' '' '' '')
+        buttons=(--extra-button=Import)
+        ! has_saves || buttons=(--extra-button=Export "${buttons[@]}")
+        choice="$(ui_menu --column=File Saves "$BACK" --width=800 --hide-column=1 --column=Date --column=Version --column=Status --column=Characters "${buttons[@]}" "${rows[@]}")"
         case $choice in
+        '') return 0 ;;
+        none) ;;
         Export) export_saves ;;
         Import) import_saves ;;
-        *) return 0 ;;
+        *) backup_menu "$choice" "${characters[$choice]:-}" ;;
         esac
     done
+}
+
+# A backup by its name, with the characters in it.
+backup_menu() {
+    local answer date version status file="${saves_backups}/$1" toggle=Protect to="${1%.zip}-protected.zip"
+    local note='Protect keeps this backup from being deleted automatically.'
+    read_backup "$1"
+    if [[ -n $status ]]; then
+        toggle=Unprotect to="${1%-protected.zip}.zip" note='This backup is never deleted automatically.'
+    fi
+    answer="$(ui_ask "Backup of ${date}${2:+$(part Characters "$(esc "$2")")}${version:+$(part Version "$(esc "$version")")}$(part 'Restore replaces' 'Saves of the same name, the others stay')$(part 'Backs up' 'The current saves')\n\n$(hint "$note")" \
+        --default-cancel --cancel-label="$BACK" --ok-label=Restore --extra-button="$toggle")" && answer=Restore || true
+    case $answer in
+    Restore) ! replace_saves "$file" 'Restoring the saves' 'Restore failed' || ui_info 'Saves restored' ;;
+    "$toggle") step "${toggle}ing the backup" "${toggle} failed" mv -n "$file" "${saves_backups}/${to}" || true ;;
+    esac
 }
 
 # ////////////////////////////////////////////////////////////////////////////
@@ -2138,6 +2316,7 @@ migrate() {
     migrate_patches
     migrate_vanilla
     migrate_d2stats
+    migrate_backups
     # The parts of launch_options go into the lines migrate_new_settings brings.
     migrate_new_settings
     migrate_launch_options
@@ -2160,6 +2339,23 @@ migrate_new_settings() {
     [[ -n $text ]] || return 0
     { cat "$conf" && printf '%s' "$text"; } >"${conf}.part"
     mv -f "${conf}.part" "$conf"
+}
+
+# Up to 5.2 the backups of the saves lay beside the others.
+migrate_backups() {
+    local file to
+    for file in "$backups"/d2launcher-*save-*.zip; do
+        [[ $file =~ -[0-9]{4}(-[0-9]{2}){2}-[0-9]{6}\.zip$ ]] || continue
+        to="${saves_backups}/${file##*/}"
+        # One that cannot move, such as to a drive that is missing or full, stays for the
+        # next start. The copy gets its name once it is whole.
+        if [[ ! -e $to ]] && mkdir -p "$saves_backups" && cp -p "$file" "${to}.part" && mv -f "${to}.part" "$to"; then
+            rm -f "$file"
+            log "Saves backup moved: ${file##*/}"
+        else
+            log "Saves backup not moved: ${file##*/}"
+        fi
+    done
 }
 
 # Up to 5.2 launch_options held what starts the game in one line. It goes with the
@@ -2451,7 +2647,7 @@ save_tweak() {
     '' | GavinK88/d2gl-mxl-1.0 | FunkyFr3sh/cnc-ddraw) return 0 ;;
     esac
     file="${name//[^[:alnum:]._-]/_}"
-    printf '#!/usr/bin/env bash\n# @name %s\n# @description %s, from tweaks.db\n# @game all\n# @wrapper none\n# @options none\n# @conflicts none\n# @settings none\n%s' "$name" "$name" "$2" >"${user_tweaks}/${file}.sh"
+    printf '#!/usr/bin/env bash\n# @name %s\n# @description %s, from tweaks.db\n%s' "$name" "$name" "$2" >"${user_tweaks}/${file}.sh"
     log "Tweaks: ${name} is now ${user_tweaks}/${file}.sh"
 }
 

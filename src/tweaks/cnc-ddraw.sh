@@ -2,7 +2,6 @@
 # @name cnc-ddraw
 # @description Draws the game with DirectDraw, for older graphics cards.
 # @game all
-# @wrapper none
 # @options -ddraw
 # @conflicts d2gl
 # @settings cnc-ddraw config.exe

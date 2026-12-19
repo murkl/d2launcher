@@ -21,7 +21,7 @@ Every change follows these rules.
 
 - Keep `VERSION='{{VERSION}}'` in `src/d2launcher`. `make install` stamps the version of a release
 - Change `WINE_TAG`, `WINE_SHA256` and `WINE_VERSION` in `src/d2launcher` together
-- Describe a tweak in `src/tweaks/` in its head, with all keys of **[➜ Custom Tweaks](REFERENCE.md#custom-tweaks)**
+- Describe a tweak in `src/tweaks/` in its head, with the keys of **[➜ Custom Tweaks](REFERENCE.md#custom-tweaks)** it needs
 - Name the folder a tweak adds to the game folder in lowercase, without spaces. Files of the tool keep their names
 - Keep a tweak to itself. Name another one only under `@conflicts`, in both, the launcher acts on it
 - Give a tweak what it needs in the launcher through a key in its head, never through its file name in `src/d2launcher`

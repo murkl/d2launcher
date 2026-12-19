@@ -3,9 +3,7 @@
 # @description Shows character stats and notifies of item drops.
 # @game median-xl
 # @wrapper d2stats/d2stats.sh
-# @options none
 # @conflicts d2mxlutils
-# @settings none
 set -euo pipefail
 
 # With arguments, as @wrapper calls the copy in the game folder, it
