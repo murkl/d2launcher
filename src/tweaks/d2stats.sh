@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
+# @name D2Stats
 # @description Shows character stats and notifies of item drops.
-# @game Median XL
-# @launch D2Stats/d2stats.sh %command%
+# @game median-xl
+# @launch d2stats/d2stats.sh %command%
+# @conflicts none
+# @settings none
 set -euo pipefail
 
 # With arguments, as the launch options call the copy in the game folder, it
@@ -71,7 +74,7 @@ if [[ ! -f $tarball ]]; then
     mv -f "${tarball}.part" "$tarball"
 fi
 
-dir="${D2_DIR}/D2Stats"
+dir="${D2_DIR}/d2stats"
 rm -rf "${dir}.part"
 mkdir -p "${dir}.part"
 unzip -q "$zip" -d "${dir}.part"

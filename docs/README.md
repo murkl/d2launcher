@@ -25,7 +25,7 @@
 - Diablo II with or without Median XL
 - Checked Median XL updates that keep changed files
 - Choice of recent Median XL versions
-- Repair of the game folder
+- Reset of the game folder
 - Export and import of the saves
 - Own Wine, no 32-bit libraries
 - Choice of Wine and tweak versions
@@ -65,7 +65,7 @@ The first start adds **Diablo II** to the app menu.
 
 ## First Start
 
-Needs internet and free space for twice the Diablo II folder plus 3 GiB.
+Needs internet and free space for twice the Diablo II folder plus 3.5 GB.
 
 1. Copy the Diablo II folder to the computer, from Windows usually `C:\Program Files (x86)\Diablo II`
 2. Start **Diablo II** from the app menu and choose the folder. D2Launcher copies it and downloads Wine and Median XL

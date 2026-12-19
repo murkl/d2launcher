@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
+# @name D2GL
 # @description Draws the game with OpenGL and adds shaders.
-# @game Diablo II
+# @game diablo2
 # @launch -3dfx
 # @conflicts cnc-ddraw
+# @settings none
 set -euo pipefail
 
 fetch() {

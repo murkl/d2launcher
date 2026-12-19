@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
+# @name D2MXLUtils
 # @description Notifies of item drops.
-# @game Median XL
-# @launch D2MXLUtils/d2mxlutils.sh %command%
+# @game median-xl
+# @launch d2mxlutils/d2mxlutils.sh %command%
+# @conflicts none
+# @settings none
 set -euo pipefail
 
 # D2MXLUtils reads the game through ptrace, which Yama limits to parents.
@@ -56,7 +59,7 @@ if [[ ! -f $image ]]; then
     echo "${sum}  ${image}.part" | sha256sum -c --quiet
     mv -f "${image}.part" "$image"
 fi
-dir="${D2_DIR}/D2MXLUtils"
+dir="${D2_DIR}/d2mxlutils"
 rm -rf "${dir}.part"
 mkdir -p "${dir}.part"
 install -m 755 "$image" "${dir}.part/d2mxlutils.AppImage"
