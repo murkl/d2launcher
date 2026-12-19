@@ -2,7 +2,8 @@
 # @name QOL Mod Pack
 # @description Adds Will Scarlet's mods for 1.13d, with PlugY and D2GL.
 # @game diablo2
-# @launch -direct -txt
+# @wrapper none
+# @options -direct -txt
 # @conflicts none
 # @settings none
 set -euo pipefail

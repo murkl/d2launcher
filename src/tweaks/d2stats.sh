@@ -2,12 +2,13 @@
 # @name D2Stats
 # @description Shows character stats and notifies of item drops.
 # @game median-xl
-# @launch d2stats/d2stats.sh %command%
+# @wrapper d2stats/d2stats.sh
+# @options none
 # @conflicts d2mxlutils
 # @settings none
 set -euo pipefail
 
-# With arguments, as the launch options call the copy in the game folder, it
+# With arguments, as @wrapper calls the copy in the game folder, it
 # starts D2Stats once and then the game, with the Wine that stands before Game.exe.
 if (($#)); then
     here="$(dirname "$(readlink -f "$0")")"

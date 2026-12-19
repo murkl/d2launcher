@@ -72,9 +72,9 @@ echo 'kernel.yama.ptrace_scope=0' | sudo tee /etc/sysctl.d/99-d2mxlutils.conf
 
 ### Game Start
 
-**Play** adds the launch options of the enabled tweaks to `launch_options`, which stays as it is.
+**Play** starts the game with the programs and options of the enabled tweaks.
 
-- Each option and each variable counts once. The one of a tweak replaces the one in `launch_options`, such as `-ddraw` of cnc-ddraw the default `-3dfx`
+- Each option counts once. The one of a tweak replaces the one in `game_options` and the default, such as `-ddraw` of cnc-ddraw the `-3dfx`
 - **Disable** in a tweak stops it from starting with the game, its files stay. **Enable** brings it back
 - Enabling a tweak disables the ones it conflicts with, such as cnc-ddraw and D2GL or D2Stats and D2MXLUtils
 - PlugY is part of the game files and always starts
@@ -84,7 +84,7 @@ echo 'kernel.yama.ptrace_scope=0' | sudo tee /etc/sysctl.d/99-d2mxlutils.conf
 
 **Play** installs D2GL by itself when `-3dfx` finds no `glide3x.dll`, offline once it is downloaded. Without a `d2gl.ini`, it starts with these settings:
 
-- Fullscreen. Alt+Enter in the game puts it in a window. Start in a window with `-fullscreen false` in `launch_options`, for Diablo II alone with `fullscreen=false` in `d2gl.ini`
+- Fullscreen. Alt+Enter in the game puts it in a window. Start in a window with `game_options=-fullscreen false`, for Diablo II alone with `fullscreen=false` in `d2gl.ini`
 - Sharp upscaling, Sharpen and FXAA
 - HD cursor and Motion Prediction
 - No intro
@@ -130,7 +130,8 @@ A custom tweak is `~/.d2launcher/tweaks/<id>.sh`. It replaces a tweak of the sam
 # @name Tool
 # @description Installs Tool.
 # @game median-xl
-# @launch tool/tool.sh %command%
+# @wrapper tool/tool.sh
+# @options -ns
 # @conflicts d2stats
 # @settings tool/settings.exe
 ```
@@ -140,11 +141,12 @@ A custom tweak is `~/.d2launcher/tweaks/<id>.sh`. It replaces a tweak of the sam
 | `@name` | Name the menu and the messages show |
 | `@description` | What it does, in one sentence |
 | `@game` | `median-xl`, `diablo2` or `all` |
-| `@launch` | Launch options it needs, a program in the game folder by its path there |
+| `@wrapper` | Program that starts the game, by its path in the game folder |
+| `@options` | Options of Diablo II it needs |
 | `@conflicts` | ID of a tweak that does not start together with it. One per line. One of the two is enough |
 | `@settings` | Windows program that **Settings** in the tweak opens, by its path in the game folder |
 
-It runs in a folder of its own, with these variables:
+The program of `@wrapper` gets the command of the game as its arguments and runs it. The tweak itself runs in a folder of its own, with these variables:
 
 | Variable | Holds |
 | --- | --- |
@@ -225,38 +227,39 @@ How D2Launcher updates depends on its installation:
 
 ### Configuration
 
-`~/.d2launcher/d2launcher.conf` holds the settings. A line is `setting=value`, a line starting with `#` is a comment, and `~/` stands for the home folder. A setting left out or empty keeps its default, `launch_options=%command%` starts the game without options. A mistake opens the editor again with its line. An empty file returns to the defaults.
+`~/.d2launcher/d2launcher.conf` holds the settings. A line is `setting=value`, a line starting with `#` is a comment, and `~/` stands for the home folder. A setting left out or empty keeps its default. A mistake opens the editor again with its line. An empty file returns to the defaults.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `launch_options` | `-3dfx` | Command line of Diablo II, as in Steam |
-| `wine` | empty, the bundled Wine | Wine that runs the game, such as `/usr/bin/wine` |
-| `wine_version` | empty, the tested release | Release of [Kron4ek's Wine-Builds](https://github.com/Kron4ek/Wine-Builds/releases) for the bundled Wine, such as `11.23` |
-| `prefix` | `~/.d2launcher/wineprefix` | Wine prefix of the game, an absolute path |
 | `median_xl` | `true` | Median XL on top of Diablo II |
 | `channel` | `public` | Median XL channel, `public` or `beta` |
 | `keep` | empty | File in the game folder that Median XL updates leave untouched, such as `ddraw.ini`. One per line |
+| `game_env` | empty | Environment variable for the game, such as `PULSE_LATENCY_MSEC=120`. One per line |
+| `game_wrapper` | empty | Program that starts the game, with its arguments, such as `gamemoderun`. One per line |
+| `game_options` | empty | More options for Diablo II, such as `-ns` |
+| `wine` | empty, the bundled Wine | Wine that runs the game, such as `/usr/bin/wine` |
+| `wine_version` | empty, the tested release | Release of [Kron4ek's Wine-Builds](https://github.com/Kron4ek/Wine-Builds/releases) for the bundled Wine, such as `11.23` |
+| `prefix` | `~/.d2launcher/wineprefix` | Wine prefix of the game, an absolute path |
 | `tweak_fixes` | `true` | [Fixes](#fixes) on top of the tweaks |
 | `tweak_env` | empty, the tested versions | Another version of a tweak, such as `tweak_env=D2GL_VERSION=v1.3.3`. One per line, [all tweaks](#versions) |
 
-### Launch Options
+### Game Command
 
-`%command%` stands for the game, as in Steam. Without it, the options are the game's arguments.
+The renderer needs no entry: **Play** starts with `-3dfx` for D2GL, or with the one of an enabled tweak, such as `-ddraw` of cnc-ddraw. `game_env` sets variables for the game, `game_wrapper` stands in front of it and `game_options` adds more options:
 
-| Launch Options | Starts |
+| Line | Starts |
 | --- | --- |
-| `-3dfx` | D2GL, which Median XL brings |
-| `-ddraw` | D2GL over DirectDraw |
-| `-3dfx -fullscreen false` | Median XL in a window |
-| `-3dfx -skiptobnet` | At the Median XL login |
-| `-3dfx -ns` | Without sound |
-| `gamemoderun %command% -3dfx` | With GameMode |
-| `prime-run %command% -3dfx` | On the NVIDIA card of a laptop |
-| `PULSE_LATENCY_MSEC=120 %command% -3dfx` | Without crackling sound |
-| `gamescope -w 1920 -h 1080 -f -- %command% -3dfx` | In gamescope |
-| `WINEDEBUG=warn+all %command% -3dfx` | With more of Wine in the log |
+| `game_options=-fullscreen false` | Median XL in a window |
+| `game_options=-ddraw` | D2GL over DirectDraw |
+| `game_options=-skiptobnet` | At the Median XL login |
+| `game_options=-ns` | Without sound |
+| `game_wrapper=gamemoderun` | With GameMode |
+| `game_wrapper=prime-run` | On the NVIDIA card of a laptop |
+| `game_wrapper=gamescope -w 1920 -h 1080 -f --` | In gamescope |
+| `game_env=PULSE_LATENCY_MSEC=120` | Without crackling sound |
+| `game_env=WINEDEBUG=warn+all` | With more of Wine in the log |
 
-**Note:** _No shell runs the options. They split at spaces, and D2Launcher refuses quotes and ``; & | < > $ ` \ ( ) { }``. A program in front of `%command%` has to be installed._
+**Note:** _No shell runs `game_wrapper` and `game_options`. They split at spaces, and D2Launcher refuses quotes and ``; & | < > $ ` \ ( ) { }``. `game_env` takes its value as written. The program of `game_wrapper` has to be installed._
 
 ## Wine
 
@@ -264,8 +267,8 @@ The bundled Wine is Proton in the WoW64 build of [Kron4ek](https://github.com/Kr
 
 D2Launcher keeps Wine apart from the system:
 
-- Wine variables of the shell, such as `WINEDLLOVERRIDES`, stay away from the game. Set the ones it needs in `launch_options`
-- `WINEDLLOVERRIDES` in `launch_options` replaces the one of D2Launcher and needs `ddraw=n,b` for `-ddraw`
+- Wine variables of the shell, such as `WINEDLLOVERRIDES`, stay away from the game. Set the ones it needs in `game_env`, the prefix in `prefix`
+- `WINEDLLOVERRIDES` in `game_env` replaces the one of D2Launcher and needs `ddraw=n,b` for `-ddraw`
 - Windows programs get no menu entries or file types in the desktop
 
 ## Reset

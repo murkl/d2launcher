@@ -19,7 +19,7 @@
 ## Features
 
 - Set up by choosing one folder
-- Launch options as in Steam
+- Game options, variables and wrappers such as GameMode
 - Sharp graphics from the first start
 - Tweaks for D2GL, cnc-ddraw, D2MXLUtils, D2Stats, PlugY and the QOL Mod Pack, started with the game
 - Diablo II with or without Median XL

@@ -18,8 +18,8 @@ depends=(
 )
 optdepends=(
     'xdg-utils: opens the reference from the help button'
-    'gamemode: gamemoderun in the launch options'
-    'gamescope: gamescope in the launch options'
+    'gamemode: gamemoderun as game_wrapper'
+    'gamescope: gamescope as game_wrapper'
     'vulkan-icd-loader: the tweak d2stats'
     'vulkan-driver: the tweak d2stats'
 )

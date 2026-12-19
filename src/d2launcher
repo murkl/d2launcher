@@ -30,7 +30,7 @@ BACK='←'
 # A rust that light and dark themes both keep legible.
 ACCENT='#C8401A'
 # What the head of a tweak holds, each of them.
-TWEAK_KEYS=(name description game launch conflicts settings)
+TWEAK_KEYS=(name description game wrapper options conflicts settings)
 
 REQUIRES=(zenity curl jq unzip zip tar xz sha1sum sha256sum flock)
 # Without every MPQ of a full installation, Diablo II asks for its disc.
@@ -64,14 +64,16 @@ places() {
 
 # The settings at their defaults. docs/REFERENCE.md#settings explains them.
 defaults() {
-    launch_options='-3dfx'
+    median_xl=true
     channel='public'
+    keep=()
+    game_env=()
+    game_wrapper=()
+    game_options=()
     wine="${wine_home}/bin/wine"
     wine_version="$WINE_TAG"
     prefix="${home}/wineprefix"
-    median_xl=true
     tweak_fixes=true
-    keep=()
     tweak_env=()
 }
 
@@ -82,8 +84,24 @@ settings_template() {
 # D2Launcher settings
 # https://github.com/murkl/d2launcher/blob/main/docs/REFERENCE.md#settings
 
-# Command line of the game, as in Steam. Without it, -3dfx. Enabled tweaks add theirs, which win.
-#launch_options=gamemoderun %command% -3dfx
+# Median XL on top of Diablo II. With false, Play starts plain Diablo II.
+median_xl=true
+
+# Median XL channel, public or beta.
+channel=public
+
+# File that Median XL updates leave untouched. One per line.
+#keep=ddraw.ini
+
+# Environment variable for the game, as NAME=value. One per line.
+#game_env=PULSE_LATENCY_MSEC=120
+
+# Program that starts the game, with its arguments, such as gamescope -f --. One per line.
+#game_wrapper=gamemoderun
+
+# More options for Diablo II, such as -ns or -skiptobnet.
+# The renderer needs no entry: -3dfx, or the one of an enabled tweak, such as -ddraw of cnc-ddraw.
+#game_options=-ns
 
 # Wine that runs the game. Without it, the bundled Wine.
 #wine=/usr/bin/wine
@@ -93,15 +111,6 @@ settings_template() {
 
 # Wine prefix of the game.
 prefix=~/.d2launcher/wineprefix
-
-# Median XL on top of Diablo II. With false, Play starts plain Diablo II.
-median_xl=true
-
-# Median XL channel, public or beta.
-channel=public
-
-# File that Median XL updates leave untouched. One per line.
-#keep=ddraw.ini
 
 # Fixes on top of the tweaks. With false, Install and Reinstall leave them out.
 tweak_fixes=true
@@ -122,7 +131,8 @@ tweak_examples() {
 # game folder they choose. A mistake leaves the values as they were and is in
 # problem, with its line.
 read_settings() {
-    local n=0 line key value launch_options channel wine wine_version prefix median_xl tweak_fixes keep tweak_env
+    local n=0 line key value words game_env game_wrapper game_options channel wine wine_version prefix median_xl \
+        tweak_fixes keep tweak_env
     defaults
     while IFS= read -r line || [[ -n $line ]]; do
         n=$((n + 1))
@@ -137,14 +147,43 @@ read_settings() {
         [[ ! $value =~ ^\"(.*)\"$ ]] || value="${BASH_REMATCH[1]}"
         [[ $value != \~/* ]] || value="${HOME}/${value#\~/}"
         case $key in
-        launch_options)
+        game_env)
+            if [[ -n $value && ! $value =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+                problem="Line ${n}: game_env is NAME=value, such as PULSE_LATENCY_MSEC=120."
+                return 1
+            fi
+            if [[ $value == WINEPREFIX=* ]]; then
+                problem="Line ${n}: WINEPREFIX is set by prefix."
+                return 1
+            fi
+            [[ -z $value ]] || game_env+=("$value")
+            ;;
+        game_wrapper | game_options)
             case $value in
             *[\;\&\|\<\>\$\`\\\(\)\{\}\"\']*)
-                problem="Line ${n}: launch_options runs without a shell. Leave out ; & | < > \$ \` \\ ( ) { } and quotes."
+                problem="Line ${n}: ${key} runs without a shell. Leave out ; & | < > \$ \` \\ ( ) { } and quotes."
                 return 1
                 ;;
             esac
-            launch_options="${value:-$launch_options}"
+            read -ra words <<<"$value"
+            if [[ " ${words[*]} " == *' %command% '* ]]; then
+                problem="Line ${n}: ${key} takes no %command%."
+                return 1
+            fi
+            words=("${words[@]/#\~\//"${HOME}"/}")
+            if [[ $key == game_options ]]; then
+                if [[ ${words[0]:--} != -* ]]; then
+                    problem="Line ${n}: game_options starts with -, such as -ns."
+                    return 1
+                fi
+                game_options+=("${words[@]}")
+            else
+                if ((${#words[@]})) && ! type -P -- "${words[0]}" >/dev/null; then
+                    problem="Line ${n}: ${words[0]} not found."
+                    return 1
+                fi
+                game_wrapper+=("${words[@]}")
+            fi
             ;;
         channel)
             if [[ -n $value && $value != public && $value != beta ]]; then
@@ -211,26 +250,15 @@ read_settings() {
             [[ -z $value ]] || tweak_env+=("$value")
             ;;
         *)
-            problem="Line ${n}: unknown setting ${key}. Settings: launch_options, wine, wine_version, prefix, median_xl, channel, keep, tweak_fixes, tweak_env."
+            problem="Line ${n}: unknown setting ${key}. Settings: median_xl, channel, keep, game_env, game_wrapper, game_options, wine, wine_version, prefix, tweak_fixes, tweak_env."
             return 1
             ;;
         esac
     done <"$1"
-    declare -g launch_options="$launch_options" channel="$channel" wine="$wine" wine_version="$wine_version" \
-        prefix="$prefix" median_xl="$median_xl" tweak_fixes="$tweak_fixes"
+    declare -g channel="$channel" wine="$wine" wine_version="$wine_version" prefix="$prefix" median_xl="$median_xl" \
+        tweak_fixes="$tweak_fixes"
     declare -ga keep=("${keep[@]}") tweak_env=("${tweak_env[@]}")
-}
-
-# The program launch options run the game with: the first word in front of
-# %command% that sets no variable. Empty when they only pass arguments.
-launch_program() {
-    local words word
-    read -ra words <<<"$1"
-    [[ " ${words[*]} " == *' %command% '* ]] || return 0
-    for word in "${words[@]}"; do
-        [[ $word =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break
-    done
-    [[ $word == '%command%' ]] || printf '%s' "${word/#\~\//${HOME}/}"
+    declare -ga game_env=("${game_env[@]}") game_wrapper=("${game_wrapper[@]}") game_options=("${game_options[@]}")
 }
 
 # Whether a file holds nothing but whitespace.
@@ -550,7 +578,7 @@ wine_current() {
 # A command with Wine as the launcher runs it: its prefix, WINE_OVERRIDES and the
 # name of its windows, no Wine variable of the shell it was started from, and no
 # flood of fixme lines.
-# What the launch options set comes after this and wins.
+# What game_env sets comes after this and wins.
 with_wine() {
     local name unset=()
     while IFS= read -r name; do
@@ -758,49 +786,42 @@ start_game() {
     exit 0
 }
 
-# The launch options with those of the enabled tweaks, always with %command%. A
-# program of a tweak stands right before the game, as it reads Wine from there.
-# A variable and an option of the game count once. A tweak needs its own, so they
-# replace those of the settings. A tweak whose program is gone is left out.
-launch_line() {
-    local line lines=("$launch_options") words entry file program variables=() programs=() options=()
+# Sets programs and options of the caller to what the game starts with. The
+# programs are game_wrapper and those of the enabled tweaks, which stand right
+# before Wine, as they read it from there. The options are -3dfx, game_options and
+# those of the tweaks. An option counts once with its value and the later one
+# wins, as a tweak needs its own. A tweak whose program is gone is left out.
+game_start() {
+    local file program entry words line
+    programs=("${game_wrapper[@]}")
+    options=(-3dfx)
+    while IFS= read -r entry; do
+        put options "$entry"
+    done < <(split_options "${game_options[@]}")
     for file in "${game}"/d2launcher-tweaks/*; do
         [[ $file != *.off ]] || continue
-        line="$(tweak_meta "$file" launch)"
-        program="$(launch_program "$line")"
+        read -r program <<<"$(tweak_meta "$file" wrapper)"
         if [[ -n $program ]] && ! (cd "$game" && command -v "$program") >/dev/null; then
             log "Tweaks: ${file##*/} left out, ${program} not found"
             continue
         fi
-        lines+=("$line")
-    done
-    for line in "${lines[@]}"; do
-        read -ra words <<<"$line"
-        line=" ${words[*]} "
-        [[ $line == *' %command% '* ]] || line=" %command%${line}"
-        read -ra words <<<"${line%% %command% *}"
-        while [[ ${words[0]:-} =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
-            put variables "${words[0]}"
-            words=("${words[@]:1}")
-        done
-        programs+=("${words[@]}")
-        read -ra words <<<"${line#* %command% }"
+        [[ -z $program ]] || programs+=("$program")
+        read -ra words <<<"$(tweak_meta "$file" options)"
         while IFS= read -r entry; do
             put options "$entry"
-        done < <(game_options "${words[@]}")
+        done < <(split_options "${words[@]}")
     done
     # The D2GL of Median XL takes fullscreen from this option alone, not from d2gl.ini.
     line=" ${options[*]} "
     if [[ -n $(installed_tag) && $line == *' -3dfx '* && $line != *' -fullscreen '* ]]; then
         options+=('-fullscreen true')
     fi
-    words=("${variables[@]}" "${programs[@]}" '%command%' "${options[@]}")
-    printf '%s' "${words[*]}"
+    read -ra options <<<"${options[*]}"
 }
 
 # The options among the words given, one per line with its value, which is all up
 # to the next word that starts with -.
-game_options() {
+split_options() {
     local word option=''
     for word; do
         if [[ $word == -* && -n $option ]]; then
@@ -812,53 +833,40 @@ game_options() {
     [[ -z $option ]] || printf '%s\n' "$option"
 }
 
-# Puts NAME=value or an option into the list named, in place of the one with the
-# same name. -3dfx and -ddraw are one option, the renderer.
+# Whether an option is a renderer. Game.exe draws with one, so they count as one option.
+renderer() {
+    [[ ${1%% *} == @(-3dfx|-ddraw|-d3d|-opengl) ]]
+}
+
+# Puts an option into the list named, in place of the one with the same name or of
+# another renderer.
 put() {
     local -n entries="$1"
-    local new="$2" name="${2%%[= ]*}" entry other next=()
-    [[ $name != -ddraw ]] || name=-3dfx
+    local entry placed=false next=()
     for entry in "${entries[@]}"; do
-        other="${entry%%[= ]*}"
-        [[ $other != -ddraw ]] || other=-3dfx
-        if [[ $other != "$name" ]]; then
+        if [[ ${entry%% *} != "${2%% *}" ]] && ! { renderer "$entry" && renderer "$2"; }; then
             next+=("$entry")
-        elif [[ -n $new ]]; then
-            next+=("$new")
-            new=''
+        elif [[ $placed == false ]]; then
+            next+=("$2")
+            placed=true
         fi
     done
-    [[ -z $new ]] || next+=("$new")
+    "$placed" || next+=("$2")
     entries=("${next[@]}")
 }
 
-# The game in its folder, wrapped in the launch options as Steam does it:
-# %command% stands for the game. A game that fails within ten seconds did not
-# start.
+# The game in its folder: game_env, the programs that start it, Wine and the
+# options. A game that fails within ten seconds did not start.
 launch() {
-    local command=("$wine" "$1") options line argv=() token started=$SECONDS status=0 program
-    program="$(launch_program "$launch_options")"
-    if [[ -n $program ]] && ! command -v "$program" >/dev/null; then
-        ui_ask "Diablo II did not start$(alert_part "$(esc "$program") not found" "Install it or change $(code launch_options) in the configuration.")" \
-            --default-cancel --cancel-label="$BACK" --ok-label=Configuration && edit_settings || true
-        return 1
-    fi
-    line="$(launch_line)"
+    local programs=() options=() argv started=$SECONDS status=0
+    game_start
     # Game.exe has no switch for DirectDraw, only this setting, which -3dfx overrides.
-    if [[ "${line} " == *' -ddraw '* ]] &&
+    if [[ " ${options[*]} " == *' -ddraw '* ]] &&
         ! run_wine reg add 'HKCU\Software\Blizzard Entertainment\Diablo II\VideoConfig' /v Render /t REG_DWORD /d 0 /f; then
         ui_error "Renderer setup failed$(log_hint)"
         return 1
     fi
-    read -ra options <<<"$line"
-    for token in "${options[@]}"; do
-        [[ $token != \~/* ]] || token="${HOME}/${token#\~/}"
-        if [[ $token == '%command%' ]]; then
-            argv+=("${command[@]}")
-        else
-            argv+=("$token")
-        fi
-    done
+    argv=("${game_env[@]}" "${programs[@]}" "$wine" "$1" "${options[@]}")
     log "Starting ${argv[*]}"
     (cd "$game" && with_wine "${argv[@]}") 2>&1 | log_stream game || status=$?
     ((status == 0)) || log "Diablo II ended with status ${status}"
@@ -1011,8 +1019,10 @@ restore_base() {
 # its own. The tweak d2gl runs as the Tweaks menu finds it.
 ready_glide() {
     local -A path=()
-    local status=0
-    [[ $median_xl == false && "$(launch_line) " == *' -3dfx '* && ! -f ${game}/glide3x.dll ]] || return 0
+    local programs=() options=() status=0
+    [[ $median_xl == false && ! -f ${game}/glide3x.dll ]] || return 0
+    game_start
+    [[ " ${options[*]} " == *' -3dfx '* ]] || return 0
     tweak_paths
     run_tweak D2GL "${path[d2gl]}" || status=$?
     ((status == 0)) && return 0
@@ -1328,7 +1338,7 @@ prune_store() {
 # Every tweak with its state, game and description.
 # A tweak for the other game than median_xl chooses leads to the configuration only.
 # Otherwise it shows its head, then its script, runs on a game folder set up for its game, and
-# shows what it printed last. An installed one with launch options can be disabled,
+# shows what it printed last. An installed one that starts with the game can be disabled,
 # one with a list of its files uninstalled, and its settings program opened.
 tweaks_menu() {
     local -A path=() games=()
@@ -1462,12 +1472,14 @@ game_name() {
 
 # The head of a tweak as a message, without what holds none.
 tweak_info() {
-    local launch others
+    local wrapper options others
     mapfile -t others < <(tweak_meta "$2" conflicts)
-    launch="$(tweak_meta "$2" launch)"
+    wrapper="$(tweak_meta "$2" wrapper)"
+    options="$(tweak_meta "$2" options)"
     printf '%s\\n\\n%s' "$(esc "$(tweak_name "$1")")" "$(esc "$(tweak_meta "$2" description)")"
     part Game "$(game_name "$(tweak_meta "$2" game)")"
-    [[ -z $launch ]] || part 'Launch options' "<tt>$(esc "$launch")</tt>\\n$(hint 'Set automatically while the tweak is enabled')"
+    [[ -z $wrapper ]] || part 'Game wrapper' "<tt>$(esc "$wrapper")</tt>\\n$(hint 'Starts the game while the tweak is enabled')"
+    [[ -z $options ]] || part 'Game options' "<tt>$(esc "$options")</tt>\\n$(hint 'Set automatically while the tweak is enabled')"
     ((${#others[@]} == 0)) || part Conflicts "$(esc "$(tweak_names "${others[@]}")")"
     part 'Install script' "$(path_text "$2")"
 }
@@ -1550,14 +1562,14 @@ conflicts() {
     return 1
 }
 
-# Enabled or Disabled for an installed tweak with launch options, Installed for
-# one without, empty for one that is not installed.
+# Enabled or Disabled for an installed tweak that starts with the game, by a program
+# or options, Installed for one without, empty for one that is not installed.
 tweak_state() {
     local file="${game}/d2launcher-tweaks/$1"
     if [[ -f ${file}.off ]]; then
         printf Disabled
     elif [[ -f $file ]]; then
-        if [[ -n $(tweak_meta "$file" launch) ]]; then printf Enabled; else printf Installed; fi
+        if [[ -n $(tweak_meta "$file" wrapper)$(tweak_meta "$file" options) ]]; then printf Enabled; else printf Installed; fi
     fi
 }
 
@@ -2127,7 +2139,9 @@ migrate() {
     migrate_patches
     migrate_vanilla
     migrate_d2stats
+    # The parts of launch_options go into the lines migrate_new_settings brings.
     migrate_new_settings
+    migrate_launch_options
 }
 
 # A setting a newer D2Launcher brings goes with its comment to the end of a file
@@ -2147,6 +2161,70 @@ migrate_new_settings() {
     [[ -n $text ]] || return 0
     { cat "$conf" && printf '%s' "$text"; } >"${conf}.part"
     mv -f "${conf}.part" "$conf"
+}
+
+# Up to 5.2 launch_options held what starts the game in one line. It goes with the
+# comment of its template, and the new file replaces the old one last, so a start
+# cut off before begins anew.
+migrate_launch_options() {
+    local line value='' kept='' held='' skip=false active=false
+    grep -qE '^[[:space:]]*#?launch_options=' "$conf" 2>/dev/null || return 0
+    while IFS= read -r line || [[ -n $line ]]; do
+        if [[ $line =~ ^[[:space:]]*(#?)launch_options=(.*)$ ]]; then
+            [[ -n ${BASH_REMATCH[1]} ]] || value="${BASH_REMATCH[2]}" active=true
+            held='' skip=true
+        elif "$skip" && [[ -z $line ]]; then
+            skip=false
+        elif [[ $line == '# '*'ommand line of '*', as in Steam'* ]]; then
+            kept+="$held"
+            held="${line}"$'\n' skip=false
+        else
+            kept+="${held}${line}"$'\n'
+            held='' skip=false
+        fi
+    done <"$conf"
+    printf '%s' "${kept}${held}" >"${conf}.new"
+    value="${value%"${value##*[![:space:]]}"}"
+    [[ ! $value =~ ^\"(.*)\"$ ]] || value="${BASH_REMATCH[1]}"
+    ! "$active" || set_launch_options "${conf}.new" "$value"
+    mv -f "${conf}.new" "$conf"
+    log "Settings: launch_options=${value} is now game_env, game_wrapper and game_options"
+}
+
+# Sets what launch_options held in a file with the settings of today. Variables and a
+# program stood in front of %command%, options behind it or alone.
+set_launch_options() {
+    local file="$1" words word entry key=game_env env=() wrapper=() behind=() options=() rest=() found=false
+    read -ra words <<<"$2"
+    [[ " ${words[*]} " == *' %command% '* ]] || key=game_options
+    for word in "${words[@]}"; do
+        if [[ $word == '%command%' ]]; then
+            key=game_options
+        elif [[ $key == game_options ]]; then
+            behind+=("$word")
+        elif [[ $key == game_env && $word =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+            env+=("$word")
+        else
+            key=game_wrapper
+            wrapper+=("$word")
+        fi
+    done
+    while IFS= read -r entry; do
+        if [[ $entry == -* ]]; then
+            put options "$entry"
+        else
+            # The word was an argument of the game, never a program or a variable.
+            log "Settings: ${entry} is no option and is left out"
+        fi
+    done < <(split_options "${behind[@]}")
+    for entry in "${options[@]}"; do
+        ! renderer "$entry" || found=true
+        [[ $entry == -3dfx ]] || rest+=("$entry")
+    done
+    "$found" || notify 'Settings migrated. Diablo II starts with -3dfx.'
+    set_setting "$file" game_env '' "${env[@]}"
+    set_setting "$file" game_wrapper '' "${wrapper[*]}"
+    set_setting "$file" game_options '' "${rest[*]}"
 }
 
 # Up to 5.2 D2Stats started beside Median XL through sigma-loader. The tweak d2stats
@@ -2267,7 +2345,7 @@ migrate_settings() {
     local values=() options=() words=() line
     [[ -f $conf ]] && grep -qE '^[[:space:]]*(d2_exe|d2_args|update_check|mxl_update_check|gui_width)=' "$conf" ||
         return 0
-    # A file with a setting of today, set or commented out, has its form already.
+    # A file with a setting of 5.0, set or commented out, has its form already.
     # A 4.x start in between appended its defaults, and they go.
     if grep -qE '^[[:space:]]*#?(launch_options|channel|wine|prefix)=' "$conf"; then
         drop_4x_defaults
@@ -2278,7 +2356,7 @@ migrate_settings() {
         printf "%s\0" "${d2_args-}" "${wine_init-}" "${custom_command-}" "${mxl_update_channel-}" \
             "${wine_default-}" "${wineprefix-}" "${d2_exe-Diablo II.exe}"
         env -0 -u HOME -u USER -u PATH -u PWD -u SHLVL -u _ -u OLDPWD' _ "$conf")
-    # Exported variables reached the game. Now they stand in front of it.
+    # Exported variables reached the game. They stand in front of it, as in 5.0.
     for line in "${values[@]:7}"; do
         if [[ $line == *[[:space:]]* ]]; then
             log "Settings: export ${line} holds a space and is left out"
@@ -2298,10 +2376,10 @@ migrate_settings() {
         options+=("${words[@]}")
     fi
     settings_template >"${conf}.new"
-    set_setting "${conf}.new" launch_options "${options[*]}" -3dfx
-    set_setting "${conf}.new" channel "${values[3]}" public
-    set_setting "${conf}.new" wine "${values[4]}" "${wine_home}/bin/wine"
-    set_setting "${conf}.new" prefix "${values[5]}" "${home}/wineprefix"
+    set_launch_options "${conf}.new" "${options[*]}"
+    set_setting "${conf}.new" channel public "${values[3]}"
+    set_setting "${conf}.new" wine "${wine_home}/bin/wine" "${values[4]}"
+    set_setting "${conf}.new" prefix "${home}/wineprefix" "${values[5]}"
     read_settings "${conf}.new" || log "Settings: the new file says: ${problem}"
     [[ ${values[6]} == 'Diablo II.exe' ]] || log "Settings: d2_exe=${values[6]} is gone, the game starts Game.exe"
     mv -f "$conf" "${conf}.bak"
@@ -2323,15 +2401,24 @@ drop_4x_defaults() {
     mv -f "${conf}.part" "$conf"
 }
 
-# Sets a setting in a file from settings_template, unless it is the default.
+# Sets a setting in a file from settings_template to the values given, a line each
+# in place of its lines, unless there is none or it is the default.
 set_setting() {
-    local file="$1" key="$2" value="$3" default="$4" line text=''
-    [[ -n $value && $value != "$default" ]] || return 0
+    local file="$1" key="$2" default="$3" line value text='' found=false
+    shift 3
+    [[ -n ${1:-} && $1 != "$default" ]] || return 0
     while IFS= read -r line; do
-        [[ $line != "${key}="* && $line != "#${key}="* ]] || line="${key}=${value}"
-        text+="${line}"$'\n'
+        if [[ $line != "${key}="* && $line != "#${key}="* ]]; then
+            text+="${line}"$'\n'
+        elif [[ $found == false ]]; then
+            found=true
+            for value; do
+                text+="${key}=${value}"$'\n'
+            done
+        fi
     done <"$file"
-    printf '%s' "$text" >"$file"
+    printf '%s' "$text" >"${file}.part"
+    mv -f "${file}.part" "$file"
 }
 
 # 4.x kept the tweaks in tweaks.db, between ###!> tweak_name lines. The two it
@@ -2365,7 +2452,7 @@ save_tweak() {
     '' | GavinK88/d2gl-mxl-1.0 | FunkyFr3sh/cnc-ddraw) return 0 ;;
     esac
     file="${name//[^[:alnum:]._-]/_}"
-    printf '#!/usr/bin/env bash\n# @name %s\n# @description %s, from tweaks.db\n# @game all\n# @launch none\n# @conflicts none\n# @settings none\n%s' "$name" "$name" "$2" >"${user_tweaks}/${file}.sh"
+    printf '#!/usr/bin/env bash\n# @name %s\n# @description %s, from tweaks.db\n# @game all\n# @wrapper none\n# @options none\n# @conflicts none\n# @settings none\n%s' "$name" "$name" "$2" >"${user_tweaks}/${file}.sh"
     log "Tweaks: ${name} is now ${user_tweaks}/${file}.sh"
 }
 
@@ -2465,7 +2552,7 @@ main() {
     defaults
     migrate
     load_settings
-    log "Settings: launch_options=${launch_options} channel=${channel} wine=${wine} wine_version=${wine_version} prefix=${prefix} median_xl=${median_xl} tweak_fixes=${tweak_fixes}"
+    log "Settings: median_xl=${median_xl} channel=${channel} game_env=${game_env[*]} game_wrapper=${game_wrapper[*]} game_options=${game_options[*]} wine=${wine} wine_version=${wine_version} prefix=${prefix} tweak_fixes=${tweak_fixes}"
     menu_entry
     notify_update 9>&- &
     # A first start sets everything up, so the menu opens ready to play.

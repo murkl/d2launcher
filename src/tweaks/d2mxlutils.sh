@@ -2,7 +2,8 @@
 # @name D2MXLUtils
 # @description Notifies of item drops.
 # @game median-xl
-# @launch d2mxlutils/d2mxlutils.sh %command%
+# @wrapper d2mxlutils/d2mxlutils.sh
+# @options none
 # @conflicts d2stats
 # @settings none
 set -euo pipefail
@@ -16,7 +17,7 @@ ptrace_allowed() {
     [[ "$(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo 0)" == 0 ]]
 }
 
-# With arguments, as the launch options call the copy in the game folder, it
+# With arguments, as @wrapper calls the copy in the game folder, it
 # starts D2MXLUtils once and then the game, the game alone where ptrace is limited.
 if (($#)); then
     here="$(dirname "$(readlink -f "$0")")"

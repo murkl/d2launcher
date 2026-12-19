@@ -2,7 +2,8 @@
 # @name PlugY
 # @description Adds a shared and endless stash.
 # @game diablo2
-# @launch none
+# @wrapper none
+# @options none
 # @conflicts none
 # @settings none
 set -euo pipefail
