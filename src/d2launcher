@@ -18,6 +18,9 @@ WINE_LOADER='/lib64/ld-linux-x86-64.so.2'
 # The ddraw.dll of the game folder loads as on Windows: before Wine's own.
 # Windows programs get no menu entries or file types in the desktop.
 WINE_OVERRIDES='ddraw=n,b;winemenubuilder.exe=d'
+# Proton's Wine names its windows steam_app_<SteamAppId>. zenity runs under the
+# same name, the StartupWMClass of the menu entry, so every window goes with it.
+APP_ID='steam_app_d2launcher'
 MXL_URL='https://launcher.median-xl.com/mxl/release/{channel}/manifest'
 RELEASE_URL='https://api.github.com/repos/murkl/d2launcher/releases/latest'
 DOCS_URL='https://github.com/murkl/d2launcher/blob/main/docs/REFERENCE.md'
@@ -291,12 +294,12 @@ log_system() {
 # INTERFACE
 # ////////////////////////////////////////////////////////////////////////////
 
-# zenity in the launcher's look, run under the name d2launcher. zenity hands its
+# zenity in the launcher's look, run under the name APP_ID. zenity hands its
 # name to the desktop as the app id of its windows, so they go with the menu
 # entry and other zenity windows keep their own icon. zenity 4 shows the icon
 # in a dialog, older versions have no option for it.
 ui() {
-    (exec -a d2launcher zenity --title='' "${icon_option[@]}" "$@")
+    (exec -a "$APP_ID" zenity --title='' "${icon_option[@]}" "$@")
 }
 
 ui_info() {
@@ -511,15 +514,17 @@ wine_current() {
     fi
 }
 
-# A command with Wine as the launcher runs it: its prefix and WINE_OVERRIDES, no
-# Wine variable of the shell it was started from, and no flood of fixme lines.
+# A command with Wine as the launcher runs it: its prefix, WINE_OVERRIDES and the
+# name of its windows, no Wine variable of the shell it was started from, and no
+# flood of fixme lines.
 # What the launch options set comes after this and wins.
 with_wine() {
     local name unset=()
     while IFS= read -r name; do
         [[ $name != WINE* ]] || unset+=(-u "$name")
     done < <(compgen -e)
-    env "${unset[@]}" -- WINEPREFIX="$prefix" WINEDEBUG=fixme-all WINEDLLOVERRIDES="$WINE_OVERRIDES" "$@" 9>&-
+    env "${unset[@]}" -- WINEPREFIX="$prefix" WINEDEBUG=fixme-all WINEDLLOVERRIDES="$WINE_OVERRIDES" \
+        SteamAppId="${APP_ID#steam_app_}" "$@" 9>&-
 }
 
 # The prefix set up or updated, within five minutes. Wine Mono and Gecko stay
