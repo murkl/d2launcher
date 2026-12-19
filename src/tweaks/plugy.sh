@@ -41,4 +41,4 @@ if ! grep -q 'PlugY.dll' "$target"; then
 fi
 # Patched by the QOL Pack already, the file still counts as one of this tweak.
 touch "$target"
-echo 'Change its settings in PlugY.ini.'
+echo 'Settings: PlugY.ini in the game folder'

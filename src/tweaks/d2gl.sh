@@ -34,4 +34,4 @@ if [[ ! -f $zip ]]; then
     mv -f "${zip}.part" "$zip"
 fi
 unzip -qo "$zip" -x '*.md' -d "$D2_DIR"
-echo 'Press Ctrl+O in the game to change its settings.'
+echo 'Settings: Ctrl+O in the game'

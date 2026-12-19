@@ -50,4 +50,4 @@ if [[ ! -f $ini ]]; then
 fi
 unzip -qo "$zip" -x ddraw.ini -d "$D2_DIR"
 [[ ! -f ${ini}.part ]] || mv "${ini}.part" "$ini"
-echo 'Change its settings in Tweaks › cnc-ddraw › Settings.'
+echo 'Settings: Tweaks › cnc-ddraw › Settings'

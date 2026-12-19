@@ -3,7 +3,7 @@
 # @description Shows character stats and notifies of item drops.
 # @game median-xl
 # @launch d2stats/d2stats.sh %command%
-# @conflicts none
+# @conflicts d2mxlutils
 # @settings none
 set -euo pipefail
 

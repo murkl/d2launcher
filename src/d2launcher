@@ -82,8 +82,8 @@ settings_template() {
 # D2Launcher settings
 # https://github.com/murkl/d2launcher/blob/main/docs/REFERENCE.md#settings
 
-# Command line of Diablo II, as in Steam. %command% stands for the game.
-launch_options=-3dfx
+# Command line of the game, as in Steam. Without it, -3dfx. Enabled tweaks add theirs, which win.
+#launch_options=gamemoderun %command% -3dfx
 
 # Wine that runs the game. Without it, the bundled Wine.
 #wine=/usr/bin/wine
@@ -225,8 +225,8 @@ read_settings() {
 # %command% that sets no variable. Empty when they only pass arguments.
 launch_program() {
     local words word
-    [[ " $1 " == *' %command% '* ]] || return 0
     read -ra words <<<"$1"
+    [[ " ${words[*]} " == *' %command% '* ]] || return 0
     for word in "${words[@]}"; do
         [[ $word =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break
     done
@@ -370,10 +370,10 @@ path_text() {
     printf '<tt>%s</tt>' "$(esc "${1/#"$HOME"/\~}")"
 }
 
-# A file or folder, opened on the folder given. Without one, GNOME opens the last
-# folder used and reports an error where it is gone.
+# A file or folder, opened on the folder given. The file chooser of a portal belongs
+# to the file manager and shows its icon, so GTK draws its own.
 ui_file() {
-    ui --file-selection --filename="${1%/}/" "${@:2}"
+    GDK_DEBUG=no-portals ui --file-selection --filename="${1%/}/" "${@:2}"
 }
 
 # A list under the versions, its title over the first column, at the size of 4.x.
@@ -760,50 +760,76 @@ start_game() {
 
 # The launch options with those of the enabled tweaks, always with %command%. A
 # program of a tweak stands right before the game, as it reads Wine from there.
-# Its variables stand first, so the user's win. -3dfx or -ddraw of a tweak
-# replaces the one in the settings. A tweak whose program is gone is left out.
+# A variable and an option of the game count once. A tweak needs its own, so they
+# replace those of the settings. A tweak whose program is gone is left out.
 launch_line() {
-    local line words word file program set=() before=() options
-    read -ra words <<<"$launch_options"
-    line=" ${words[*]} "
-    [[ $line == *' %command% '* ]] || line=" %command%${line}"
-    read -ra before <<<"${line%% %command% *}"
-    options=" ${line#* %command% }"
+    local line lines=("$launch_options") words entry file program variables=() programs=() options=()
     for file in "${game}"/d2launcher-tweaks/*; do
         [[ $file != *.off ]] || continue
-        read -ra words <<<"$(tweak_meta "$file" launch)"
-        line=" ${words[*]} "
-        [[ $line == *' %command% '* ]] || line=" %command%${line}"
+        line="$(tweak_meta "$file" launch)"
         program="$(launch_program "$line")"
         if [[ -n $program ]] && ! (cd "$game" && command -v "$program") >/dev/null; then
             log "Tweaks: ${file##*/} left out, ${program} not found"
             continue
         fi
+        lines+=("$line")
+    done
+    for line in "${lines[@]}"; do
+        read -ra words <<<"$line"
+        line=" ${words[*]} "
+        [[ $line == *' %command% '* ]] || line=" %command%${line}"
         read -ra words <<<"${line%% %command% *}"
         while [[ ${words[0]:-} =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
-            set+=("${words[0]}")
+            put variables "${words[0]}"
             words=("${words[@]:1}")
         done
-        before+=("${words[@]}")
+        programs+=("${words[@]}")
         read -ra words <<<"${line#* %command% }"
-        for word in "${words[@]}"; do
-            case $word in
-            -3dfx | -ddraw)
-                options="${options// -3dfx / }"
-                options="${options// -ddraw / }"
-                ;;
-            esac
-            [[ $word == -* && $options == *" ${word} "* ]] || options+="${word} "
-        done
+        while IFS= read -r entry; do
+            put options "$entry"
+        done < <(game_options "${words[@]}")
     done
     # The D2GL of Median XL takes fullscreen from this option alone, not from d2gl.ini.
-    if [[ -n $(installed_tag) && $options == *' -3dfx '* && $options != *' -fullscreen '* ]]; then
-        options+='-fullscreen true '
+    line=" ${options[*]} "
+    if [[ -n $(installed_tag) && $line == *' -3dfx '* && $line != *' -fullscreen '* ]]; then
+        options+=('-fullscreen true')
     fi
-    words=("${set[@]}" "${before[@]}" '%command%')
-    read -ra before <<<"$options"
-    words+=("${before[@]}")
+    words=("${variables[@]}" "${programs[@]}" '%command%' "${options[@]}")
     printf '%s' "${words[*]}"
+}
+
+# The options among the words given, one per line with its value, which is all up
+# to the next word that starts with -.
+game_options() {
+    local word option=''
+    for word; do
+        if [[ $word == -* && -n $option ]]; then
+            printf '%s\n' "$option"
+            option=''
+        fi
+        option+="${option:+ }${word}"
+    done
+    [[ -z $option ]] || printf '%s\n' "$option"
+}
+
+# Puts NAME=value or an option into the list named, in place of the one with the
+# same name. -3dfx and -ddraw are one option, the renderer.
+put() {
+    local -n entries="$1"
+    local new="$2" name="${2%%[= ]*}" entry other next=()
+    [[ $name != -ddraw ]] || name=-3dfx
+    for entry in "${entries[@]}"; do
+        other="${entry%%[= ]*}"
+        [[ $other != -ddraw ]] || other=-3dfx
+        if [[ $other != "$name" ]]; then
+            next+=("$entry")
+        elif [[ -n $new ]]; then
+            next+=("$new")
+            new=''
+        fi
+    done
+    [[ -z $new ]] || next+=("$new")
+    entries=("${next[@]}")
 }
 
 # The game in its folder, wrapped in the launch options as Steam does it:
@@ -1379,9 +1405,9 @@ tweaks_menu() {
         ((status != 130)) || continue
         if ((status == 0)); then
             register_tweak "$choice" "${path[$choice]}"
-            output="$(esc "$(cat "${run}/tweak/tweak.out")")"
-            output="$(awk '/^    / { print "<tt>" substr($0, 5) "</tt>"; next } NR > 1 { print "" } { print }' <<<"$output")"
-            ui_info "$(esc "$title") installed${output:+\n\n${output}}" --width=600
+            ui_info "$(esc "$title") installed$(tweak_message "${run}/tweak/tweak.message")" --width=600
+        elif grep -qs '^! ' "${run}/tweak/tweak.out"; then
+            ui_error "$(esc "$title") not installed$(tweak_message "${run}/tweak/tweak.out")" --width=600
         else
             output="$(tail -n 12 "${run}/tweak/tweak.log")"
             ui_error "$(esc "$title") failed with status ${status}${output:+$(part Output "<tt>$(esc "$output")</tt>")}$(log_hint)" --width=600
@@ -1446,6 +1472,35 @@ tweak_info() {
     part 'Install script' "$(path_text "$2")"
 }
 
+# What a tweak printed, as paragraphs of a message. "Label: text" stands under its
+# label, "! " before it marks a step by hand, and a line indented by four spaces is
+# a command under the text before it.
+tweak_message() {
+    local line label='' text='' style=part
+    while IFS= read -r line || [[ -n $line ]]; do
+        if [[ $line == '    '* ]]; then
+            text+="${text:+\\n}$(code "$(esc "${line:4}")")"
+            continue
+        fi
+        message_part
+        label='' text="$(esc "$line")" style=part
+        if [[ $line =~ ^(! )?([^:]+):( (.*))?$ ]]; then
+            [[ -z ${BASH_REMATCH[1]} ]] || style=alert_part
+            label="$(esc "${BASH_REMATCH[2]}")" text="$(esc "${BASH_REMATCH[4]}")"
+        fi
+    done <"$1"
+    message_part
+}
+
+# The paragraph tweak_message holds, if any.
+message_part() {
+    if [[ -n $label ]]; then
+        "$style" "$label" "$text"
+    elif [[ -n $text ]]; then
+        printf '\\n\\n%s' "$text"
+    fi
+}
+
 # The keys the head of a tweak lacks or leaves empty, separated by spaces.
 missing_keys() {
     local key missing=()
@@ -1508,9 +1563,9 @@ tweak_state() {
 
 # Runs a tweak, its name and its script given, in a folder of its own. It finds the
 # game in D2_DIR, the place for its downloads in D2_CACHE and Wine in WINE. Its
-# folder holds what it prints as tweak.log, and its standard output alone, the
-# message after Install, as tweak.out. What it changed is recorded after a failure
-# or Cancel too.
+# folder holds what it prints as tweak.log, and its standard output alone as
+# tweak.message, or as tweak.out when it failed. What it changed is recorded after
+# a failure or Cancel too.
 run_tweak() {
     local work="${run}/tweak" name="${2##*/}" status=0
     rm -rf "$work"
@@ -1699,6 +1754,7 @@ tweak_job() {
         cd "$2"
         with_wine "${tweak_env[@]}" D2_DIR="$game" D2_CACHE="${cache}/tweaks" WINE="$wine" bash "$1" > >(tee tweak.out)
         wait "$!"
+        mv tweak.out tweak.message
         apply_fixes "$3" "$2"
     ) 2>&1 | tee "$2/tweak.log" | log_stream tweak
 }

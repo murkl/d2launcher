@@ -74,11 +74,11 @@ echo 'kernel.yama.ptrace_scope=0' | sudo tee /etc/sysctl.d/99-d2mxlutils.conf
 
 **Play** adds the launch options of the enabled tweaks to `launch_options`, which stays as it is.
 
-- cnc-ddraw sets `-ddraw` and D2GL sets `-3dfx`, in place of the one in `launch_options`
+- Each option and each variable counts once. The one of a tweak replaces the one in `launch_options`, such as `-ddraw` of cnc-ddraw the default `-3dfx`
 - **Disable** in a tweak stops it from starting with the game, its files stay. **Enable** brings it back
-- Enabling a tweak disables the ones it conflicts with, such as cnc-ddraw and D2GL
+- Enabling a tweak disables the ones it conflicts with, such as cnc-ddraw and D2GL or D2Stats and D2MXLUtils
 - PlugY is part of the game files and always starts
-- The game and the windows of its tweaks, such as D2Stats, are one app with the icon of D2Launcher. Switch between them as between the windows of an app, on GNOME with Alt and the key above Tab
+- The game and the windows of its tweaks, such as D2Stats, are one app with the icon of D2Launcher. Switch between them as between the windows of an app, on GNOME with Alt and the key above Tab. A Wine other than Proton and programs such as gamescope show their own icon
 
 ### D2GL
 
@@ -153,7 +153,15 @@ It runs in a folder of its own, with these variables:
 | `WINE` | Wine that runs the game |
 | `WINEPREFIX` | Wine prefix of the game |
 
-A line `tweak_env=NAME=value` in the configuration adds another. What the tweak prints to standard output shows after **Install**, each line a paragraph, a line indented by four spaces in monospace under the one before. A failure shows the end of all it printed.
+A line `tweak_env=NAME=value` in the configuration adds another. What the tweak prints to standard output shows after **Install**, each line a paragraph:
+
+| Line | Shows |
+| --- | --- |
+| `Label: text` | The text under its label |
+| `! Label: text` | The same, marked as a step by hand |
+| Four spaces, then a command | The command under the line before |
+
+A failure shows the step by hand, without one the end of all it printed.
 
 ### Fixes
 
