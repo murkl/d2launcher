@@ -70,6 +70,7 @@ A tweak is a script that changes the game folder. The menu names its game, and o
 - D2Stats lifts the memory protection of the running game, which it needs under Wine. Use it online at your own risk
 - Offline Tools do not start with the game. They back up each save they change beside it, as a `.bak` file with the date
 - D2MXLUtils needs permission to read the memory of the game. Without it, the tweak does not install and the game starts alone
+- On GNOME, the panels of D2MXLUtils need Python to take keys and clicks, such as the item search with Alt+F
 - **Settings › Reset Game Folder** removes all tweaks
 
 Most distributions let a program read only the memory of programs it started itself. D2MXLUtils needs this limit off. Turn it off for all programs of the user until the next reboot:
