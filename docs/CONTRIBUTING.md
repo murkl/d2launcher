@@ -32,6 +32,7 @@ Every change follows these rules.
 
 Every pull request lands on `main` as one squash commit under its title.
 
+- `make lint` runs on every pull request and on `main`
 - Titles follow **[Conventional Commits](https://www.conventionalcommits.org)** as a short phrase a user understands, such as `fix: saves survive an import`
 - The release notes list these titles
 
