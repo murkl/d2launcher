@@ -1,0 +1,32 @@
+# Pull requests and main pass the checks of a release.
+
+name: Lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The container of the release, so both run the same ShellCheck.
+    container: archlinux:base-devel
+    permissions:
+      contents: read
+    steps:
+      # The keyring first, since the image may lack a key newer packages are
+      # signed with.
+      - run: |
+          pacman -Sy --needed --noconfirm archlinux-keyring
+          pacman -Su --needed --noconfirm git shellcheck
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: make lint
