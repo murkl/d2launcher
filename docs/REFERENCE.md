@@ -236,7 +236,7 @@ How D2Launcher updates depends on its installation:
 | `keep` | empty | File in the game folder that Median XL updates leave untouched, such as `ddraw.ini`. One per line |
 | `game_env` | empty | Environment variable for the game, such as `PULSE_LATENCY_MSEC=120`. One per line |
 | `game_wrapper` | empty | Program that starts the game, with its arguments, such as `gamemoderun`. One per line |
-| `game_options` | empty | More options for Diablo II, such as `-ns` |
+| `game_options` | empty | Extra options for Diablo II, such as `-ns` to turn off the sound |
 | `wine` | empty, the bundled Wine | Wine that runs the game, such as `/usr/bin/wine` |
 | `wine_version` | empty, the tested release | Release of [Kron4ek's Wine-Builds](https://github.com/Kron4ek/Wine-Builds/releases) for the bundled Wine, such as `11.23` |
 | `prefix` | `~/.d2launcher/wineprefix` | Wine prefix of the game, an absolute path |
@@ -245,7 +245,7 @@ How D2Launcher updates depends on its installation:
 
 ### Game Command
 
-The renderer needs no entry: **Play** starts with `-3dfx` for D2GL, or with the one of an enabled tweak, such as `-ddraw` of cnc-ddraw. `game_env` sets variables for the game, `game_wrapper` stands in front of it and `game_options` adds more options:
+**Play** sets the graphics option automatically, `-3dfx` or `-ddraw`, to match the enabled tweaks. `game_env` sets variables for the game, `game_wrapper` stands in front of it and `game_options` adds extra options:
 
 | Line | Starts |
 | --- | --- |

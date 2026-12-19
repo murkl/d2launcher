@@ -99,8 +99,7 @@ channel=public
 # Program that starts the game, with its arguments, such as gamescope -f --. One per line.
 #game_wrapper=gamemoderun
 
-# More options for Diablo II, such as -ns or -skiptobnet.
-# The renderer needs no entry: -3dfx, or the one of an enabled tweak, such as -ddraw of cnc-ddraw.
+# Extra options for Diablo II, such as -ns to turn off the sound.
 #game_options=-ns
 
 # Wine that runs the game. Without it, the bundled Wine.
