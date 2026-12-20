@@ -928,7 +928,12 @@ launch() {
     fi
     argv=("${game_env[@]}" "${programs[@]}" "$wine" "$1" "${options[@]}")
     log "Starting ${argv[*]}"
-    (cd "$game" && with_wine "${argv[@]}") 2>&1 | log_stream game || status=$?
+    # A pipe would wait for wineserver, which a tool left open, such as a drop notifier,
+    # keeps running. So the log runs beside the game, without the lock of this start.
+    (cd "$game" && with_wine "${argv[@]}") > >(
+        exec 9>&-
+        log_stream game || true
+    ) 2>&1 || status=$?
     ((status == 0)) || log "Diablo II ended with status ${status}"
     if ((status != 0 && SECONDS - started < 10)); then
         ui_error "Diablo II did not start$(log_hint)"
