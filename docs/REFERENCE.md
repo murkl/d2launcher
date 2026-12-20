@@ -28,7 +28,7 @@ Two terms appear throughout:
 
 ## Language and Font
 
-Median XL loads a translation and another font from the game folder `~/.d2launcher/bin/diablo2`:
+Median XL loads a translation and another font from the game folder `~/.d2launcher/diablo2`:
 
 | File | Takes effect |
 | --- | --- |
@@ -160,7 +160,7 @@ A custom tweak is `~/.d2launcher/tweaks/<id>.sh`. It replaces a tweak of the sam
 | `@open` | `tool/tool.exe` | Windows program the button **Open** starts |
 | `@settings` | `tool/config.exe` | Windows program the button **Settings** starts |
 
-Programs are named by their path in the game folder, one directly in it as `./tool.sh`. The program of `@wrapper` gets the command of the game as its arguments and runs it. The tweak itself runs in a folder of its own, with these variables:
+Programs are named by their path in the game folder, one directly in it as `./tool.sh`. The program of `@wrapper` gets the command of the game as its arguments and runs it in the game folder. A tweak can name its own script, `d2launcher/installed-tweaks/<id>.sh`, which gets arguments only at the start of the game. The tweak itself runs in a folder of its own, with these variables:
 
 | Variable | Holds |
 | --- | --- |
@@ -257,7 +257,7 @@ How D2Launcher updates depends on its installation:
 | `game_options` | empty | Extra options for Diablo II, such as `-ns` to turn off the sound |
 | `wine` | empty, the bundled Wine | Wine that runs the game, such as `/usr/bin/wine` |
 | `wine_version` | empty, the tested release | Release of [Kron4ek's Wine-Builds](https://github.com/Kron4ek/Wine-Builds/releases) for the bundled Wine, such as `11.23` |
-| `prefix` | `~/.d2launcher/wineprefix` | Wine prefix of the game, an absolute path |
+| `prefix` | `~/.d2launcher/wineprefix` | Wine prefix of the game, an absolute path outside `wine`, `diablo2` and `store` in `~/.d2launcher` |
 | `tweak_fixes` | `true` | [Fixes](#fixes) on top of the tweaks |
 | `tweak_env` | empty, the tested versions | Another version of a tweak, such as `tweak_env=D2GL_VERSION=v1.3.3`. One per line, [all tweaks](#versions) |
 
@@ -301,7 +301,7 @@ D2Launcher keeps Wine apart from the system:
 Each start writes `~/.d2launcher/logs/d2launcher.log`, the four starts before it stay as `d2launcher.log.1` to `.4`. A line holds the time, its source and what happened. The source is `launcher`, `wine`, `game` or `tweak`:
 
 ```
-2026-10-21 11:15:09  launcher  Starting gamemoderun /home/player/.d2launcher/bin/wine/bin/wine Game.exe -3dfx
+2026-10-21 11:15:09  launcher  Starting gamemoderun /home/player/.d2launcher/wine/bin/wine Game.exe -3dfx
 2026-10-21 11:15:10  game      0130:err:ole:CoMarshalInterface Failed to marshal the interface
 ```
 
@@ -313,14 +313,16 @@ Wine leaves out its fixme lines.
 | --- | --- |
 | `~/.d2launcher/d2launcher.conf` | The settings |
 | `~/.d2launcher/logs` | The logs of the last five starts |
-| `~/.d2launcher/bin/diablo2` | The game, with Median XL as `median_xl` sets it |
-| `~/.d2launcher/bin/wine` | The bundled Wine |
-| `~/.d2launcher/patches` | Diablo II and the stored Median XL versions, each file once |
+| `~/.d2launcher/diablo2` | The game, with Median XL as `median_xl` sets it |
+| `~/.d2launcher/diablo2/d2launcher` | The files of Diablo II and Median XL with their sha1, and the version of Median XL |
+| `~/.d2launcher/diablo2/d2launcher/installed-tweaks` | The installed tweaks, each with a list of the files it changed. A disabled one ends in `.disabled` |
+| `~/.d2launcher/wine` | The bundled Wine |
+| `~/.d2launcher/store` | Diablo II and the stored Median XL versions, each file once |
 | `~/.d2launcher/tweaks` | Custom tweaks and fixes |
 | `~/.d2launcher/wineprefix` | The Wine prefix with the saves |
 | `~/.d2launcher/backup/saves` | The backups of the saves |
 | `~/.d2launcher/backup` | The files Replace, Reset, Uninstall or a switch of `median_xl` set aside, each under its date |
-| `~/.cache/d2launcher/tweaks` | The downloads of the tweaks |
+| `~/.cache/d2launcher` | The downloads of the tweaks |
 | `~/.local/share/applications/d2launcher.local.desktop` | The menu entry of a copy unpacked by hand |
 
 ## Steam Deck
@@ -332,7 +334,7 @@ Wine leaves out its fixme lines.
 
 | Problem | Solution |
 | --- | --- |
-| Diablo II asks for its disc | Copy every `.mpq` of the discs into `~/.d2launcher/bin/diablo2` and name each in `keep` |
+| Diablo II asks for its disc | Copy every `.mpq` of the discs into `~/.d2launcher/diablo2` and name each in `keep` |
 | The game shows no picture | Install the OpenGL driver of the graphics card. The log names what Wine missed |
 | The Blizzard installer keeps **Agree** greyed out | Install Wine Gecko in the Wine that runs the installer |
 | The window is cut off in COSMIC | Float it with Super+G |

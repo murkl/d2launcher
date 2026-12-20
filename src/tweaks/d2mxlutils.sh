@@ -2,7 +2,7 @@
 # @name D2MXLUtils
 # @description Notifies of item drops.
 # @game median-xl
-# @wrapper d2mxlutils/d2mxlutils.sh
+# @wrapper d2launcher/installed-tweaks/d2mxlutils.sh
 # @env D2MXLUTILS_VERSION=v1.27.8
 # @conflicts d2stats
 # D2Stats hangs beside D2MXLUtils, which drops signals Wine sends to the game, and
@@ -25,10 +25,10 @@ ptrace_permanent() {
     [[ $value == 0 ]]
 }
 
-# With arguments, as @wrapper calls the copy in the game folder, it
+# With arguments, as @wrapper calls it in the game folder, it
 # starts D2MXLUtils once and then the game, the game alone where ptrace is limited.
 if (($#)); then
-    here="$(dirname "$(readlink -f "$0")")"
+    here="${PWD}/d2mxlutils"
     if ! ptrace_allowed; then
         echo 'D2MXLUtils not started. It requires kernel.yama.ptrace_scope=0.' >&2
         exec "$@"
@@ -92,7 +92,7 @@ EOF
 # last found under the pointer when only the input shape of another one grows, so a
 # click into the panel would go to the game. A move makes it look again.
 cat >"${dir}.part/overlay.py" <<'EOF'
-"""Give the overlay of D2MXLUtils keys and clicks under GNOME while a panel is open."""
+"""Give the overlay of D2MXLUtils keys and clicks under GNOME only while a panel is open."""
 import select
 import sys
 import time
@@ -107,8 +107,15 @@ MOVES = 0.06, 0.25
 # On a scaled display, GNOME drops a move below one of its own pixels.
 STEP = 4
 
-PROPERTY_CHANGE, SUBSTRUCTURE = 1 << 22, 1 << 19 | 1 << 20
-CLIENT_MESSAGE, SHAPE_INPUT, ANY_TYPE = 33, 2, 0
+PROPERTY_CHANGE, WINDOWS, SUBSTRUCTURE = 1 << 22, 1 << 19, 1 << 19 | 1 << 20
+CREATED, PROPERTY, CLIENT_MESSAGE = 16, 28, 33
+SHAPE_INPUT, SHAPE_SET, ANY_TYPE = 2, 0, 0
+
+
+class WindowEvent(Structure):
+    """A created window is the child, a changed property belongs to the window."""
+    _fields_ = [("type", c_int), ("serial", c_ulong), ("send_event", c_int), ("display", c_void_p),
+                ("window", c_ulong), ("child", c_ulong)]
 
 
 class ShapeEvent(Structure):
@@ -123,7 +130,8 @@ class ClientMessage(Structure):
 
 
 class Event(Union):
-    _fields_ = [("type", c_int), ("shape", ShapeEvent), ("client", ClientMessage), ("pad", c_long * 24)]
+    _fields_ = [("type", c_int), ("any", WindowEvent), ("shape", ShapeEvent), ("client", ClientMessage),
+                ("pad", c_long * 24)]
 
 
 x11, xext = CDLL("libX11.so.6"), CDLL("libXext.so.6")
@@ -185,20 +193,22 @@ if desktop not in (b"GNOME Shell", b"Mutter"):
 base, error = c_int(), c_int()
 if not xext.XShapeQueryExtension(display, byref(base), byref(error)):
     sys.exit("overlay.py: no shape extension")
-x11.XSelectInput(display, c_ulong(root), c_long(PROPERTY_CHANGE))
+x11.XSelectInput(display, c_ulong(root), c_long(WINDOWS))
 
-watched, tasks = set(), []
+overlays, panels, tasks = set(), set(), []
 event = Event()
 
 
-def watch():
-    """Follow the input shape of each new overlay window."""
-    windows = set(prop(root, b"_NET_CLIENT_LIST") or [])
-    watched.intersection_update(windows)
-    for window in windows - watched:
-        if prop(window, b"_NET_WM_NAME") == OVERLAY:
-            xext.XShapeSelectInput(display, c_ulong(window), c_ulong(1))
-            watched.add(window)
+def recognize(window):
+    if window not in overlays and prop(window, b"_NET_WM_NAME") == OVERLAY:
+        overlays.add(window)
+        xext.XShapeSelectInput(display, c_ulong(window), c_ulong(1))
+        let_through(window)
+
+
+def let_through(window):
+    """D2MXLUtils does so only once the overlay shows, which takes the pointer from the game."""
+    xext.XShapeCombineRectangles(display, c_ulong(window), SHAPE_INPUT, 0, 0, None, 0, SHAPE_SET, 0)
 
 
 def opened(window):
@@ -213,16 +223,26 @@ def focus_until_taken(window, tries):
         tasks.append((time.monotonic() + FOCUS_DELAY, focus_until_taken, window, tries - 1))
 
 
-watch()
 while True:
     while x11.XPending(display):
         x11.XNextEvent(display, byref(event))
         if event.type == base.value and event.shape.kind == SHAPE_INPUT:
-            tasks.clear()
-            if event.shape.width and event.shape.height:
-                opened(event.shape.window)
-        elif event.type != base.value:
-            watch()
+            if event.shape.shaped:
+                tasks.clear()
+                panels.discard(event.shape.window)
+                if event.shape.width and event.shape.height:
+                    panels.add(event.shape.window)
+                    opened(event.shape.window)
+            elif event.shape.window not in panels:
+                # GTK takes the shape away at the first showing. For a panel that fits.
+                let_through(event.shape.window)
+        elif event.type == CREATED:
+            overlays.discard(event.any.child)
+            panels.discard(event.any.child)
+            x11.XSelectInput(display, c_ulong(event.any.child), c_long(PROPERTY_CHANGE))
+            recognize(event.any.child)
+        elif event.type == PROPERTY:
+            recognize(event.any.window)
     for task in [task for task in tasks if task[0] <= time.monotonic()]:
         tasks.remove(task)
         task[1](*task[2:])
@@ -233,7 +253,6 @@ while True:
     if sys.stdin in select.select([sys.stdin, x11.XConnectionNumber(display)], [], [], wait)[0]:
         break
 EOF
-install -m 755 "$0" "${dir}.part/d2mxlutils.sh"
 rm -rf "$dir"
 mv "${dir}.part" "$dir"
 if [[ ${XDG_CURRENT_DESKTOP:-} == *GNOME* ]] && ! command -v python3 >/dev/null; then

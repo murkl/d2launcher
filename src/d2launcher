@@ -50,10 +50,15 @@ places() {
     conf="${home}/d2launcher.conf"
     logs="${home}/logs"
     logfile="${logs}/d2launcher.log"
-    game="${home}/bin/diablo2"
-    wine_home="${home}/bin/wine"
-    patches="${home}/patches"
-    base_list="${patches}/diablo2.list"
+    game="${home}/diablo2"
+    # A reset builds the new folder beside the old one, so on the drive a link leads to,
+    # unless the link leads to its root.
+    if [[ -L $game && -w $(dirname "$(readlink -m "$game")") ]]; then
+        game="$(readlink -m "$game")"
+    fi
+    wine_home="${home}/wine"
+    store="${home}/store"
+    base_list="${store}/diablo2.sha1"
     user_tweaks="${home}/tweaks"
     backups="${home}/backup"
     saves_backups="${backups}/saves"
@@ -214,6 +219,12 @@ read_settings() {
                 problem="Line ${n}: prefix is an absolute path, such as ~/Games/diablo2."
                 return 1
             fi
+            case ${value%/}/ in
+            "$wine_home"/* | "$game"/* | "$store"/*)
+                problem="Line ${n}: prefix lies in a folder D2Launcher replaces. Move the Wine prefix to another one."
+                return 1
+                ;;
+            esac
             prefix="${value:-${home}/wineprefix}"
             ;;
         median_xl)
@@ -515,6 +526,12 @@ job_start() {
     strict
     places
     trap 'log "Failed with status $? at line $LINENO: $BASH_COMMAND"' ERR
+    # A launcher up to 5.2, updated while it runs, starts its jobs from this file but
+    # with its own folders. Its lock shows it.
+    if [[ -e ${home}/d2launcher.lock ]]; then
+        echo 'D2Launcher was updated. Start it again.' >&2
+        exit 1
+    fi
 }
 
 # Text for the Pango markup of a zenity dialog, which reads \n as a new line.
@@ -572,7 +589,7 @@ wine_current() {
     if [[ $wine_version == "$WINE_TAG" ]]; then
         [[ "$("$wine" --version 2>/dev/null)" == "$WINE_VERSION" ]]
     else
-        [[ "$(cat "${wine_home}/d2launcher.release" 2>/dev/null)" == "$wine_version" ]]
+        [[ "$(cat "${wine_home}/d2launcher-wine.version" 2>/dev/null)" == "$wine_version" ]]
     fi
 }
 
@@ -598,13 +615,13 @@ setup_prefix() {
     # The registry is on disk once wineserver ends.
     with_wine timeout 60 "${wine%/*}/wineserver" -w
     move_saves
-    "$wine" --version >"${prefix}/d2launcher.wine.part"
-    mv -f "${prefix}/d2launcher.wine.part" "${prefix}/d2launcher.wine"
+    "$wine" --version >"${prefix}/d2launcher-prefix.version.part"
+    mv -f "${prefix}/d2launcher-prefix.version.part" "${prefix}/d2launcher-prefix.version"
 }
 
 # Whether the prefix was set up to the end by the Wine in use.
 prefix_current() {
-    [[ -f ${prefix}/system.reg && "$(cat "${prefix}/d2launcher.wine" 2>/dev/null)" == "$("$wine" --version 2>/dev/null)" ]]
+    [[ -f ${prefix}/system.reg && "$(cat "${prefix}/d2launcher-prefix.version" 2>/dev/null)" == "$("$wine" --version 2>/dev/null)" ]]
 }
 
 # Proton's Wine runs as steamuser, others as the login. The saves another user
@@ -695,7 +712,7 @@ install_wine() {
     mkdir -p "$part"
     tar -xJf "$tarball" -C "$part" --strip-components=1
     [[ $wine_version != "$WINE_TAG" || "$("${part}/bin/wine" --version)" == "$WINE_VERSION" ]]
-    printf '%s\n' "$wine_version" >"${part}/d2launcher.release"
+    printf '%s\n' "$wine_version" >"${part}/d2launcher-wine.version"
     rm -rf "$wine_home" "$tarball"
     mv "$part" "$wine_home"
 }
@@ -840,11 +857,10 @@ game_start() {
     while IFS= read -r entry; do
         put options "$entry"
     done < <(split_options "${game_options[@]}")
-    for file in "${game}"/d2launcher-tweaks/*; do
-        [[ $file != *.off ]] || continue
+    for file in "${game}"/d2launcher/installed-tweaks/*.sh; do
         read -r program <<<"$(tweak_meta "$file" wrapper)"
         if [[ -n $program ]] && ! (cd "$game" && command -v "$program") >/dev/null; then
-            log "Tweaks: ${file##*/} left out, ${program} not found"
+            log "Tweaks: $(basename "$file" .sh) left out, ${program} not found"
             continue
         fi
         [[ -z $program ]] || programs+=("$program")
@@ -1016,13 +1032,26 @@ missing_mpqs() {
     done
 }
 
-copy_game() {
+# The folder in a new game folder where D2Launcher keeps what is installed there: the
+# lists of Diablo II and Median XL, and the tweaks.
+keep_state() {
+    mkdir -p "$1/d2launcher/installed-tweaks"
+    cp "$base_list" "$1/d2launcher/"
+}
+
+# Before a job builds a game folder in .part. One not finished goes, as it may take up
+# the space a next try needs.
+clear_part() {
     rm -rf "${game}.part"
-    mkdir -p "${game%/*}"
+    trap 'rm -rf "${game}.part"' EXIT
+}
+
+copy_game() {
+    clear_part
     # A read-only source would leave a game folder nothing can be installed into.
     cp -R --no-preserve=mode --reflink=auto "$1" "${game}.part"
     store_base "${game}.part"
-    mkdir -p "${game}.part/d2launcher-tweaks.files"
+    keep_state "${game}.part"
     mv "${game}.part" "$game"
 }
 
@@ -1030,16 +1059,16 @@ copy_game() {
 # Median XL goes on and comes off. A name SUM_LINE refuses stays out.
 store_base() {
     local sums sum name
-    mkdir -p "${patches}/files"
+    mkdir -p "${store}/files"
     sums="$(cd "$1" && find . -maxdepth 1 -type f -printf '%P\0' | sort -z | xargs -0 -r sha1sum)"
     while IFS= read -r name; do
         [[ -z $name ]] || log "Diablo II: ${name:42} stays out of the store, its name is no plain file name"
     done < <(grep -vE "$SUM_LINE" <<<"$sums" || true)
     grep -E "$SUM_LINE" <<<"$sums" >"${base_list}.part" || true
     while read -r sum name; do
-        [[ ! -f ${patches}/files/${sum} ]] || continue
-        cp --reflink=auto "${1}/${name}" "${patches}/files/${sum}.part"
-        mv -f "${patches}/files/${sum}.part" "${patches}/files/${sum}"
+        [[ ! -f ${store}/files/${sum} ]] || continue
+        cp --reflink=auto "${1}/${name}" "${store}/files/${sum}.part"
+        mv -f "${store}/files/${sum}.part" "${store}/files/${sum}"
     done <"${base_list}.part"
     mv -f "${base_list}.part" "$base_list"
 }
@@ -1047,13 +1076,13 @@ store_base() {
 # The game folder as Diablo II from the store, read back before it takes its place.
 restore_base() {
     local part="${game}.part" sum name
-    rm -rf "$part"
+    clear_part
     mkdir -p "$part"
     while read -r sum name; do
-        cp --reflink=auto "${patches}/files/${sum}" "${part}/${name}"
+        cp --reflink=auto "${store}/files/${sum}" "${part}/${name}"
     done <"$base_list"
     (cd "$part" && LC_ALL=C sha1sum -c --quiet "$base_list")
-    mkdir "${part}/d2launcher-tweaks.files"
+    keep_state "$part"
     mv "$part" "$game"
 }
 
@@ -1096,7 +1125,7 @@ EOF
 # d2launcher-mxl-2.14.6.
 installed_tag() {
     local tag=''
-    [[ ! -f ${game}/d2launcher-patch.version ]] || tag="$(<"${game}/d2launcher-patch.version")"
+    [[ ! -f ${game}/d2launcher/median-xl.version ]] || tag="$(<"${game}/d2launcher/median-xl.version")"
     printf '%s' "${tag#d2launcher-mxl-}"
 }
 
@@ -1105,7 +1134,7 @@ installed_tag() {
 d2_version() {
     local file="${game}/Game.exe" sum='' at=() minor build patch
     [[ ! -f $base_list ]] || sum="$(awk 'tolower($2) == "game.exe" { print $1 }' "$base_list")"
-    [[ -z $sum ]] || file="${patches}/files/${sum}"
+    [[ -z $sum ]] || file="${store}/files/${sum}"
     [[ -f $file ]] || return 0
     mapfile -t at < <(LC_ALL=C grep -aboF $'\xbd\x04\xef\xfe' "$file" | LC_ALL=C cut -d : -f 1)
     ((${#at[@]})) || return 0
@@ -1175,11 +1204,11 @@ valid_list() {
 # and each is checked against its sha1.
 store_version() {
     local tag="$1" manifest="${run}/manifest.json" sum name url file n=0 total
-    mkdir -p "${patches}/files"
+    mkdir -p "${store}/files"
     total="$(jq '.files | length' "$manifest")"
     while IFS=$'\t' read -r sum name url; do
         n=$((n + 1))
-        file="${patches}/files/${sum}"
+        file="${store}/files/${sum}"
         [[ ! -f $file ]] || continue
         if [[ -f ${game}/${name} && "$(sha1 "${game}/${name}")" == "$sum" ]]; then
             cp --reflink=auto "${game}/${name}" "${file}.part"
@@ -1193,8 +1222,8 @@ store_version() {
         fi
         mv -f "${file}.part" "$file"
     done < <(jq -r '.files[] | [.sha1, .name, .url] | @tsv' "$manifest")
-    jq -r '.files[] | "\(.sha1)  \(.name)"' "$manifest" >"${patches}/${tag}.sha1.part"
-    mv -f "${patches}/${tag}.sha1.part" "${patches}/${tag}.sha1"
+    jq -r '.files[] | "\(.sha1)  \(.name)"' "$manifest" >"${store}/median-xl-${tag}.sha1.part"
+    mv -f "${store}/median-xl-${tag}.sha1.part" "${store}/median-xl-${tag}.sha1"
 }
 
 sha1() {
@@ -1208,7 +1237,7 @@ sha1() {
 # is not installed, the game folder is built anew with it, as a reset does.
 apply_version() {
     local tag="$1" answer own mine=()
-    if [[ ! -f ${game}/d2launcher-patch.sha1 ]]; then
+    if [[ ! -f ${game}/d2launcher/median-xl.sha1 ]]; then
         ready_base || return 1
         rebuild_game "Installing Median XL ${tag}" "Median XL ${tag} installation failed" "$tag" || return 1
         notify "Median XL ${tag} installed"
@@ -1230,18 +1259,23 @@ apply_version() {
     notify "Median XL ${tag} installed"
 }
 
-# The files of a list the game holds with other content, one per line. sha1sum
-# quotes a name with a space, and SUM_LINE allows no quote or backslash to escape.
+# The files of a list the game holds with other content, one per line.
 differing() {
-    (cd "$game" && LC_ALL=C sha1sum -c --quiet "$1" 2>/dev/null || true) |
-        sed -n "/: FAILED\$/{s///;s/^'\(.*\)'\$/\1/;p}"
+    checked FAILED "$1"
+}
+
+# The files of a list for which sha1sum reports the result given. It quotes a name
+# with a space, and SUM_LINE allows no quote or backslash to escape.
+checked() {
+    (cd "$game" && LC_ALL=C sha1sum -c "$2" 2>/dev/null || true) |
+        sed -n "/: $1\$/{s///;s/^'\(.*\)'\$/\1/;p}"
 }
 
 # The files of a version the game holds with other content that are the user's:
 # changed since the last update, or added by hand or a tweak. Diablo II's own
 # files, as the store holds them, and the ones keep names are left out.
 own_files() {
-    local list="${patches}/$1.sha1" last="${game}/d2launcher-patch.sha1" sum name
+    local list="${store}/median-xl-$1.sha1" last="${game}/d2launcher/median-xl.sha1" sum name
     local -A from_last=() changed=() base=()
     while IFS= read -r name; do from_last[$name]=1; done < <(cut -c43- "$last")
     while IFS= read -r name; do changed[$name]=1; done < <(differing "$last")
@@ -1280,13 +1314,13 @@ kept() {
 # Writes each file of the version the game lacks or holds with other content,
 # except the ones kept. What it replaces of the user's goes into a backup first.
 install_version() {
-    local tag="$1" list="${patches}/$1.sha1" sum name own backup
+    local tag="$1" list="${store}/median-xl-$1.sha1" sum name own backup
     local -A mine=() changed=() differ=() write=() original=()
     shift
     for name; do mine[$name]=1; done
     while read -r sum name; do original[$name]=$sum; done < <([[ ! -f $base_list ]] || cat "$base_list")
     own="$(own_files "$tag")"
-    while IFS= read -r name; do changed[$name]=1; done < <(differing "${game}/d2launcher-patch.sha1")
+    while IFS= read -r name; do changed[$name]=1; done < <(differing "${game}/d2launcher/median-xl.sha1")
     while IFS= read -r name; do differ[$name]=1; done < <(differing "$list")
     cd "$game"
     while read -r sum name; do
@@ -1319,17 +1353,18 @@ install_version() {
         else
             rm -f -- "$name"
         fi
-    done < <(comm -23 <(cut -c43- d2launcher-patch.sha1 | sort) <(cut -c43- "$list" | sort))
+    done < <(comm -23 <(cut -c43- d2launcher/median-xl.sha1 | sort) <(cut -c43- "$list" | sort))
     [[ ! -s ${run}/read-back ]] || LC_ALL=C sha1sum -c --quiet "${run}/read-back"
-    cp "$list" d2launcher-patch.sha1.part
-    mv -f d2launcher-patch.sha1.part d2launcher-patch.sha1
-    printf '%s\n' "$tag" >d2launcher-patch.version.part
-    mv -f d2launcher-patch.version.part d2launcher-patch.version
+    mkdir -p d2launcher
+    cp "$list" d2launcher/median-xl.sha1.part
+    mv -f d2launcher/median-xl.sha1.part d2launcher/median-xl.sha1
+    printf '%s\n' "$tag" >d2launcher/median-xl.version.part
+    mv -f d2launcher/median-xl.version.part d2launcher/median-xl.version
 }
 
 # A file of the store into the game folder under the name given.
 from_store() {
-    cp --reflink=auto "${patches}/files/$1" "$2.part"
+    cp --reflink=auto "${store}/files/$1" "$2.part"
     mv -f "$2.part" "$2"
 }
 
@@ -1337,8 +1372,8 @@ from_store() {
 # of a beta with BETA-.
 versions() {
     local list tag of
-    for list in "${patches}"/*.sha1; do
-        tag="${list##*/}"
+    for list in "${store}"/median-xl-*.sha1; do
+        tag="${list##*/median-xl-}"
         tag="${tag%.sha1}"
         of=public
         [[ $tag != BETA-* ]] || of=beta
@@ -1355,16 +1390,13 @@ prune_store() {
         n=0
         while IFS= read -r tag; do
             n=$((n + 1))
-            ((n <= 3)) || [[ $tag == "$installed" ]] || rm -f "${patches}/${tag}.sha1"
+            ((n <= 3)) || [[ $tag == "$installed" ]] || rm -f "${store}/median-xl-${tag}.sha1"
         done < <(versions "$of")
     done
     while IFS= read -r name; do
-        rm -f "${patches}/files/${name}"
-    done < <(comm -23 <(find "${patches}/files" -type f -printf '%f\n' | sort) \
-        <({
-            cat "${patches}"/*.sha1 /dev/null
-            [[ ! -f $base_list ]] || cat "$base_list"
-        } | cut -c1-40 | sort -u))
+        rm -f "${store}/files/${name}"
+    done < <(comm -23 <(find "${store}/files" -type f -printf '%f\n' | sort) \
+        <(cat "${store}"/*.sha1 /dev/null | cut -c1-40 | sort -u))
 }
 
 # ////////////////////////////////////////////////////////////////////////////
@@ -1421,7 +1453,7 @@ tweaks_menu() {
         *) actions+=(Install) ;;
         esac
         [[ -z $state ]] || actions+=(Reinstall)
-        [[ -z $state || ! -f ${game}/d2launcher-tweaks.files/${choice} ]] || actions+=(Uninstall)
+        [[ -z $state || ! -f ${game}/d2launcher/installed-tweaks/${choice}.list ]] || actions+=(Uninstall)
         update=''
         ! tweak_outdated "$choice" "${path[$choice]}" || update="$(alert_part 'Update available' 'Reinstall the tweak.')"
         buttons=("${actions[@]/#/--extra-button=}")
@@ -1575,16 +1607,17 @@ message_part() {
     fi
 }
 
-# An installed tweak is a copy of its script in d2launcher-tweaks of the game
-# folder, named .off when disabled. A game folder built anew has neither.
+# An installed tweak is a copy of its script in installed-tweaks of the game
+# folder, named .sh.disabled when disabled. A game folder built anew has neither.
+# It may run, as @wrapper can name it.
 register_tweak() {
-    local state="${game}/d2launcher-tweaks" before
+    local state="${game}/d2launcher/installed-tweaks" before
     before="$(tweak_state "$1")"
     mkdir -p "$state"
-    cp "$2" "${state}/$1.off"
+    install -m 755 "$2" "${state}/$1.sh.disabled"
     if [[ $before == Disabled ]]; then
         # One left by an interrupted install would start with the game.
-        rm -f "${state}/$1"
+        rm -f "${state}/$1.sh"
     else
         enable_tweak "$1"
     fi
@@ -1593,13 +1626,13 @@ register_tweak() {
 # Enabling a tweak disables the enabled ones it conflicts with, whichever of the
 # two names the other.
 enable_tweak() {
-    local state="${game}/d2launcher-tweaks" file other
-    mv -f "${state}/$1.off" "${state}/$1"
+    local state="${game}/d2launcher/installed-tweaks" file other
+    mv -f "${state}/$1.sh.disabled" "${state}/$1.sh"
     log "Tweaks: $1 enabled"
-    for file in "$state"/*; do
-        other="${file##*/}"
-        [[ $other != *.off && $(tweak_state "$other") == Enabled ]] || continue
-        if tweak_has "${state}/$1" conflicts "$other" || tweak_has "$file" conflicts "$1"; then
+    for file in "$state"/*.sh; do
+        other="$(basename "$file" .sh)"
+        [[ $(tweak_state "$other") == Enabled ]] || continue
+        if tweak_has "${state}/$1.sh" conflicts "$other" || tweak_has "$file" conflicts "$1"; then
             disable_tweak "$other"
             notify "$(tweak_name "$other") disabled, conflicts with $(tweak_name "$1")"
         fi
@@ -1612,7 +1645,7 @@ enable_tweak() {
 resume_tweak() {
     local shared
     shared="$(sharing_tweaks "$1")" || return 0
-    if [[ -z $shared ]] || ! draws "${game}/d2launcher-tweaks/$1.off"; then
+    if [[ -z $shared ]] || ! draws "${game}/d2launcher/installed-tweaks/$1.sh.disabled"; then
         enable_tweak "$1"
     elif ready_wine; then
         ! rerun_tweak "$1" || enable_tweak "$1"
@@ -1621,16 +1654,16 @@ resume_tweak() {
 }
 
 disable_tweak() {
-    local file="${game}/d2launcher-tweaks/$1"
-    mv -f "$file" "${file}.off"
+    local file="${game}/d2launcher/installed-tweaks/$1.sh"
+    mv -f "$file" "${file}.disabled"
     log "Tweaks: $1 disabled"
 }
 
 # Enabled or Disabled for an installed tweak that starts with the game, by a program
 # or options, Installed for one without, empty for one that is not installed.
 tweak_state() {
-    local file="${game}/d2launcher-tweaks/$1"
-    if [[ -f ${file}.off ]]; then
+    local file="${game}/d2launcher/installed-tweaks/$1.sh"
+    if [[ -f ${file}.disabled ]]; then
         printf Disabled
     elif [[ -f $file ]]; then
         if [[ -n $(tweak_meta "$file" wrapper)$(tweak_meta "$file" options) ]]; then printf Enabled; else printf Installed; fi
@@ -1639,8 +1672,8 @@ tweak_state() {
 
 # Whether an installed tweak differs from its script, as after an update of D2Launcher.
 tweak_outdated() {
-    local file="${game}/d2launcher-tweaks/$1"
-    [[ -f $file ]] || file+=.off
+    local file="${game}/d2launcher/installed-tweaks/$1.sh"
+    [[ -f $file ]] || file+=.disabled
     [[ -f $file ]] && ! cmp -s "$file" "$2"
 }
 
@@ -1652,7 +1685,7 @@ tweak_outdated() {
 run_tweak() {
     local work="${run}/tweak" name="${2##*/}" status=0
     rm -rf "$work"
-    mkdir -p "$work" "${cache}/tweaks"
+    mkdir -p "$work"
     game_state >"${run}/before" || return 1
     ui_progress "Installing $1" tweak_job "$2" "$work" "${name%.sh}" || status=$?
     record_tweak "${name%.sh}" || return 1
@@ -1661,9 +1694,9 @@ run_tweak() {
 
 # Runs an installed tweak again, the copy of its script in the game folder.
 rerun_tweak() {
-    local file="${game}/d2launcher-tweaks/$1" title status=0
+    local file="${game}/d2launcher/installed-tweaks/$1.sh" title status=0
     title="$(tweak_name "$1")"
-    [[ -f $file ]] || file+=.off
+    [[ -f $file ]] || file+=.disabled
     cp "$file" "${run}/$1.sh"
     run_tweak "$title" "${run}/$1.sh" || status=$?
     case $status in
@@ -1689,8 +1722,8 @@ draws() {
 # Empty for none.
 renderer_tweak() {
     local file tweak=''
-    for file in "${game}"/d2launcher-tweaks/*; do
-        [[ $file == *.off ]] || ! draws "$file" || tweak="${file##*/}"
+    for file in "${game}"/d2launcher/installed-tweaks/*.sh; do
+        ! draws "$file" || tweak="$(basename "$file" .sh)"
     done
     printf '%s' "$tweak"
 }
@@ -1741,17 +1774,17 @@ provide_file() {
 # written. Saves and the files of D2Launcher are left out, as no tweak owns them.
 game_state() {
     (cd "$game" && find . -mindepth 1 \
-        \( -ipath ./save -o -path './d2launcher-*' -o -name $'*[\n\t]*' \) -prune -o \
+        \( -ipath ./save -o -path ./d2launcher -o -name $'*[\n\t]*' \) -prune -o \
         -type d -printf '%P/\n' -o -printf '%P\t%i %C@\n') | LC_ALL=C sort
 }
 
 # The files a tweak wrote or removed since the state in before, and the folders it
-# made, go into its list in d2launcher-tweaks.files, beside those of its earlier
-# runs. A game folder without d2launcher-tweaks.files may hold changes of tweaks
-# nobody recorded, so it gets no list.
+# made, go into the list beside its script, after those of its earlier runs. A game
+# folder of an older version may hold changes of tweaks nobody recorded, so it gets
+# no list. It lacks the one of Diablo II, which each folder built here has.
 record_tweak() {
-    local list="${game}/d2launcher-tweaks.files/$1"
-    [[ -d ${list%/*} ]] || return 0
+    local list="${game}/d2launcher/installed-tweaks/$1.list"
+    [[ -f ${game}/d2launcher/diablo2.sha1 ]] || return 0
     game_state >"${run}/after" || return 1
     {
         LC_ALL=C comm -3 "${run}/before" "${run}/after" | sed -e 's/^\t//' -e 's/\t.*//'
@@ -1796,16 +1829,17 @@ uninstall_tweak() {
 # The installed tweaks that list a file of the one given, one per line. The one whose
 # renderer the game starts with is last, as the last one to run wins.
 sharing_tweaks() {
-    local lists="${game}/d2launcher-tweaks.files" other shared renderer last=''
-    [[ -f ${lists}/$1 ]] || return 0
+    local state="${game}/d2launcher/installed-tweaks" other shared renderer last=''
+    [[ -f ${state}/$1.list ]] || return 0
     renderer="$(renderer_tweak)"
-    for other in "$lists"/*; do
-        [[ ${other##*/} != "$1" && -n $(tweak_state "${other##*/}") ]] || continue
-        shared="$(LC_ALL=C comm -12 <(tweak_files "${lists}/$1" | LC_ALL=C sort -u) <(tweak_files "$other" | LC_ALL=C sort -u))"
-        if [[ -n $shared && ${other##*/} == "$renderer" ]]; then
+    for other in "$state"/*.list; do
+        other="$(basename "$other" .list)"
+        [[ $other != "$1" && -n $(tweak_state "$other") ]] || continue
+        shared="$(LC_ALL=C comm -12 <(tweak_files "${state}/$1.list" | LC_ALL=C sort -u) <(tweak_files "${state}/${other}.list" | LC_ALL=C sort -u))"
+        if [[ -n $shared && $other == "$renderer" ]]; then
             last="$renderer"
         elif [[ -n $shared ]]; then
-            printf '%s\n' "${other##*/}"
+            printf '%s\n' "$other"
         fi
     done
     [[ -z $last ]] || printf '%s\n' "$last"
@@ -1816,21 +1850,21 @@ sharing_tweaks() {
 # again, so the backup takes a copy of their files first. The tweak counts as
 # installed until the end, so a run cut off can be repeated.
 remove_tweak() {
-    local state="${game}/d2launcher-tweaks" lists="${game}/d2launcher-tweaks.files" backup other sum name names
+    local state="${game}/d2launcher/installed-tweaks" backup other sum name names
     local -A original=()
     backup="${backups}/$1-$(date +%Y%m%d-%H%M%S)"
     while read -r sum name; do original[$name]=$sum; done < <(
         cat "$base_list"
-        [[ ! -f ${game}/d2launcher-patch.sha1 ]] || cat "${game}/d2launcher-patch.sha1"
+        [[ ! -f ${game}/d2launcher/median-xl.sha1 ]] || cat "${game}/d2launcher/median-xl.sha1"
     )
-    names="$(tweak_files "${lists}/$1" | sort -u)"
+    names="$(tweak_files "${state}/$1.list" | sort -u)"
     cd "$game"
     for other in "${@:2}"; do
         while IFS= read -r name; do
             [[ -f $name ]] || continue
             mkdir -p "$(dirname "${backup}/${name}")"
             cp -a --reflink=auto -- "$name" "${backup}/${name}"
-        done < <(tweak_files "${lists}/${other}")
+        done < <(tweak_files "${state}/${other}.list")
     done
     : >"${run}/read-back"
     while IFS= read -r name; do
@@ -1849,9 +1883,9 @@ remove_tweak() {
     [[ ! -s ${run}/read-back ]] || LC_ALL=C sha1sum -c --quiet "${run}/read-back"
     while IFS= read -r name; do
         [[ $name != */ || ! -d $name ]] || find "$name" -depth -type d -empty -delete
-    done <"${lists}/$1"
-    rm -f "${state}/$1" "${state}/$1.off"
-    rm -f "${lists}/$1"
+    done <"${state}/$1.list"
+    rm -f "${state}/$1.sh" "${state}/$1.sh.disabled"
+    rm -f "${state}/$1.list"
 }
 
 # Puts fixed files over those a tweak installed. fixes.csv names the originals they
@@ -1928,7 +1962,7 @@ tweak_job() {
         for line in "${tweak_env[@]}"; do
             [[ $line == *= && " ${variables[*]%%=*} " == *" ${line%=} "* ]] || variables+=("$line")
         done
-        with_wine "${variables[@]}" D2_DIR="$game" D2_CACHE="${cache}/tweaks" WINE="$wine" \
+        with_wine "${variables[@]}" D2_DIR="$game" D2_CACHE="$cache" WINE="$wine" \
             WINEPREFIX="$prefix" bash "$1" > >(tee tweak.out)
         wait "$!"
         mv tweak.out tweak.message
@@ -1944,7 +1978,7 @@ reset_game() {
     local tag back='Diablo II' name same=Saves
     ready_base || return 0
     tag="$(installed_tag)"
-    [[ $median_xl == true && -f ${patches}/${tag}.sha1 ]] || tag=''
+    [[ $median_xl == true && -f ${store}/median-xl-${tag}.sha1 ]] || tag=''
     [[ -z $tag ]] || back="Diablo II and Median XL ${tag}"
     for name in "${keep[@]}"; do same+=", <tt>$(esc "$name")</tt>"; done
     ui_ask "Reset the game folder?$(alert_part 'Removes all tweaks' 'Install them again afterwards.')$(part Restores "$back")$(part Keeps "$same")$(part 'Backs up' "All changed and added files, such as tweak settings, to $(path_text "$backups")")" \
@@ -1957,9 +1991,8 @@ reset_game() {
 # tweaks it removed.
 rebuild_game() {
     local file names=()
-    for file in "${game}"/d2launcher-tweaks/*; do
-        file="${file##*/}"
-        names+=("${file%.off}")
+    for file in "${game}"/d2launcher/installed-tweaks/*.sh*; do
+        names+=("$(basename "${file%.disabled}" .sh)")
     done
     step --no-cancel "$1" "$2" build_folder "$3" || return 1
     ((${#names[@]} == 0)) ||
@@ -1969,42 +2002,47 @@ rebuild_game() {
 # The game folder as Diablo II from the store, with the Median XL version given,
 # built and read back beside the old one. Saves before 1.14 and the files keep
 # names come along. Any other file that differs goes into a backup before the old
-# folder goes, those of tweaks too, unless the store holds it as it is or
-# D2Launcher wrote it.
+# folder goes, those of tweaks too, unless the store holds it, its name in any case,
+# or D2Launcher wrote it.
 build_folder() {
     local tag="$1" part="${game}.part" old="${game}.old" list="${run}/build.sha1" mxl='' sum name backup
-    local -A sums=() stored=()
+    local -A sums=() same=() stored=()
     backup="${backups}/diablo2-$(date +%Y%m%d-%H%M%S)"
-    [[ -z $tag ]] || mxl="${patches}/${tag}.sha1"
+    [[ -z $tag ]] || mxl="${store}/median-xl-${tag}.sha1"
     # An .old that is still there may hold files no backup has.
     [[ ! -d $old ]] || mv "$old" "${backup}-old"
-    rm -rf "$part"
+    clear_part
     mkdir -p "$part"
     while read -r sum name; do sums[$name]=$sum; done < <(cat "$base_list" ${mxl:+"$mxl"})
+    for name in "${!sums[@]}"; do printf '%s  %s\n' "${sums[$name]}" "$name"; done >"$list"
+    # An unchanged file is a link until the old folder goes. Where the file system shares
+    # no blocks, such as ext4, a copy would need the space of the game once more.
+    while IFS= read -r name; do same[$name]=1; done < <(checked OK "$list")
     for name in "${!sums[@]}"; do
-        cp --reflink=auto "${patches}/files/${sums[$name]}" "${part}/${name}"
-        printf '%s  %s\n' "${sums[$name]}" "$name"
-    done >"$list"
+        if [[ -z ${same[$name]:-} || -L ${game}/${name} ]] || ! ln "${game}/${name}" "${part}/${name}" 2>/dev/null; then
+            cp --reflink=auto "${store}/files/${sums[$name]}" "${part}/${name}"
+        fi
+    done
     (cd "$part" && LC_ALL=C sha1sum -c --quiet "$list")
-    mkdir "${part}/d2launcher-tweaks.files"
+    keep_state "$part"
     if [[ -n $mxl ]]; then
-        cp "$mxl" "${part}/d2launcher-patch.sha1"
-        printf '%s\n' "$tag" >"${part}/d2launcher-patch.version"
+        cp "$mxl" "${part}/d2launcher/median-xl.sha1"
+        printf '%s\n' "$tag" >"${part}/d2launcher/median-xl.version"
         # Median XL crashes at its first start without its log folder.
         mkdir "${part}/Logs"
     fi
     [[ ! -d ${game}/save ]] || cp -a "${game}/save" "${part}/save"
-    while read -r sum name; do stored["${sum}  ${name}"]=1; done < <(
+    while read -r sum name; do stored["${sum}  ${name,,}"]=1; done < <(
         cat "$base_list"
-        [[ ! -f ${game}/d2launcher-patch.sha1 ]] || cat "${game}/d2launcher-patch.sha1"
+        [[ ! -f ${game}/d2launcher/median-xl.sha1 ]] || cat "${game}/d2launcher/median-xl.sha1"
     )
     for name in "$game"/*; do
-        [[ ! -f $name ]] || ! kept "${name##*/}" || cp -a "$name" "${part}/"
+        [[ ! -f $name || $name -ef ${part}/${name##*/} ]] || ! kept "${name##*/}" || cp -a "$name" "${part}/"
     done
     while IFS= read -r -d '' name; do
-        [[ $name != save/* && $name != d2launcher-* ]] || continue
+        [[ $name != save/* && $name != d2launcher/* ]] || continue
         ! cmp -s "${game}/${name}" "${part}/${name}" || continue
-        [[ -z ${stored["$(sha1 "${game}/${name}")  ${name}"]:-} ]] || continue
+        [[ -z ${stored["$(sha1 "${game}/${name}")  ${name,,}"]:-} ]] || continue
         mkdir -p "$(dirname "${backup}/${name}")"
         cp -a "${game}/${name}" "${backup}/${name}"
     done < <(cd "$game" && find . -type f -printf '%P\0')
@@ -2423,6 +2461,7 @@ backup_menu() {
 # What older versions left, brought into today's form. Each step reads what is
 # there, so a second run changes nothing.
 migrate() {
+    migrate_layout
     migrate_portable
     migrate_menu_entry
     migrate_settings
@@ -2434,6 +2473,167 @@ migrate() {
     # The parts of launch_options go into the lines migrate_new_settings brings.
     migrate_new_settings
     migrate_launch_options
+}
+
+# Up to 5.2 the game and Wine lay in bin/, the store in patches/ and the downloads of
+# the tweaks in a folder of their own.
+migrate_layout() {
+    local from to file n moves=()
+    while read -r from to; do
+        from="${home}/${from}"
+        if [[ -L $from && ! -e $from ]]; then
+            refuse 'Drive missing' "Connect the drive of $(path_text "$from") or delete the link."
+        fi
+        [[ -n $to && -e $from ]] || continue
+        to="${home}/${to}"
+        # A link of an earlier start leads to what stayed on its drive.
+        if [[ $to -ef $from ]]; then
+            [[ ! -L $from ]] || rm "$from"
+            continue
+        fi
+        # The Wine of 5.2 stays on its own drive when a newer one takes the place of the link.
+        [[ ! -f ${to}/d2launcher-wine.version ]] || continue
+        if [[ -d ${to}/drive_c ]]; then
+            refuse 'Wine prefix in the way' "Move $(path_text "$to") to another folder and set it as prefix in $(path_text "$conf")."
+        fi
+        if [[ -e $to || -L $to ]]; then
+            refuse 'Two folders for the same files' "Keep $(path_text "$from") or $(path_text "$to") and move the other one away."
+        fi
+        moves+=("$from" "$to")
+    done <<'EOF'
+bin
+bin/diablo2 diablo2
+bin/diablo2.old diablo2.old
+bin/diablo2-vanilla diablo2-vanilla
+bin/wine wine
+patches store
+EOF
+    if ((${#moves[@]})); then
+        migrate_paths
+        rm -rf "${home}"/bin/{diablo2,wine}.part
+        # It holds settings, notifier rules and sounds.
+        [[ ! -d ${home}/bin/d2-stats ]] || mv "${home}/bin/d2-stats" "${backups}/d2-stats-$(date +%Y%m%d-%H%M%S)" ||
+            log "${home}/bin/d2-stats not backed up, it stays there"
+        for ((n = 0; n < ${#moves[@]}; n += 2)); do
+            move_folder "${moves[n]}" "${moves[n + 1]}"
+        done
+        places
+        defaults
+    fi
+    if [[ -L ${home}/bin ]]; then
+        # Another folder in it, such as a Wine of the settings, still needs the link.
+        [[ -n "$(find "${home}/bin/" -mindepth 1 -maxdepth 1 -regextype posix-extended ! -regex '.*/(diablo2(\.old|-vanilla)?|wine)')" ]] ||
+            rm "${home}/bin"
+    elif [[ -d ${home}/bin ]]; then
+        rmdir --ignore-fail-on-non-empty "${home}/bin"
+    fi
+    rm -rf "${store}"/tmp.*
+    [[ ! -f ${store}/diablo2.list ]] || mv -f "${store}/diablo2.list" "$base_list"
+    for file in "${store}"/*.sha1; do
+        [[ $file == "$base_list" || ${file##*/} == median-xl-* ]] || mv -f "$file" "${store}/median-xl-${file##*/}"
+    done
+    # A cut off reset of 5.2 leaves the folder in .old.
+    for to in "$game" "${game}.old"; do
+        for file in sha1 version; do
+            [[ -f ${to}/d2launcher-patch.${file} ]] || continue
+            mkdir -p "${to}/d2launcher"
+            mv -f "${to}/d2launcher-patch.${file}" "${to}/d2launcher/median-xl.${file}"
+        done
+    done
+    if [[ -d ${cache}/tweaks ]]; then
+        # A download that cannot move is fetched again.
+        for file in "${cache}"/tweaks/*; do mv -f "$file" "${cache}/" || true; done
+        rm -rf "${cache}/tweaks"
+    fi
+}
+
+# Ends a start that would touch files it cannot move safely.
+refuse() {
+    ui_error "D2Launcher did not start$(alert_part "$1" "$2")"
+    exit 1
+}
+
+# The settings and the registry of Wine name the old places. A running Wine holds the
+# registry in memory and writes it at its end. wine and prefix are read alone, as the
+# other settings may be those of an older version.
+migrate_paths() {
+    local old='(\.d2launcher[/\\]+)bin[/\\]+(diablo2(-vanilla)?|wine)([^[:alnum:]._-]|$)' file server status=0
+    if [[ -f $conf ]]; then
+        read_settings <(old_setting 'wine|prefix') || read_settings <(old_setting prefix) || true
+    fi
+    server="${wine%/*}/wineserver"
+    [[ -x $server ]] || server="${home}/bin/wine/bin/wineserver"
+    if [[ -x $server && -f ${prefix}/system.reg ]]; then
+        with_wine timeout 10 "$server" -w || status=$?
+        ((status != 124)) || refuse 'Wine still running' 'Close Diablo II and every other program in Wine.'
+    fi
+    for file in "${prefix}"/{system,user}.reg "$conf"; do
+        [[ ! -f $file ]] || LC_ALL=C sed -i -E "s#${old}#\1\2\4#g" "$file"
+    done
+    # The drives of Wine are links.
+    [[ ! -d ${prefix}/dosdevices ]] || move_links "${prefix}/dosdevices"
+}
+
+# The lines of the settings named, those of 4.x under their names of today.
+old_setting() {
+    sed -nE -e "s#\\$\\{?HOME\\}?#${HOME}#g" -e 's/^[[:space:]]*wine_default=/wine=/' \
+        -e 's/^[[:space:]]*wineprefix=/prefix=/' -e "/^[[:space:]]*($1)=/p" "$conf"
+}
+
+# A folder under its new name. What lies on another drive stays there and gets a link,
+# as a move across drives is a copy, which a start cut off leaves incomplete.
+move_folder() {
+    local real base
+    real="$(readlink -f "$1")"
+    base="$(readlink -f "$home")"
+    if [[ $real == "${base}${1#"$home"}" && "$(drive "$real")" == "$(drive "$home")" ]]; then
+        move_links "$real" true
+        mv "$1" "$2"
+    else
+        move_links "$real"
+        # A link to another of the folders finds it at its new place.
+        [[ ! -L $1 ]] || real="$(new_place "$real")"
+        ln -s "$real" "$2"
+        [[ ! -L $1 ]] || rm "$1"
+    fi
+    log "Moved $1 to $2"
+}
+
+# Points the links in a folder at the new places of the folders that move. With true the
+# folder itself moves, so any relative link out of it would miss its target too.
+move_links() {
+    local file link target place
+    while IFS= read -r -d '' file; do
+        link="$(readlink "$file")"
+        target="$link"
+        if [[ $link != /* ]]; then
+            target="$(readlink -m "$file")"
+            [[ $target != "$1"/* ]] || continue
+        fi
+        place="$(new_place "$target")"
+        [[ $place == "$target" && ($link == /* || ${2:-} != true) ]] || ln -sfn "$place" "$file"
+    done < <(find "$1" -type l -print0)
+}
+
+# Where a path in one of the folders that move lies afterwards, any other as it is.
+new_place() {
+    # A name may hold bytes that are no UTF-8, which a dot does not match there.
+    local LC_ALL=C base
+    base="$(readlink -f "$home")"
+    if [[ $1 =~ ^("$home"|"$base")/bin/((diablo2(\.old|-vanilla)?|wine)(/.*)?)$ ]]; then
+        printf '%s/%s' "$home" "${BASH_REMATCH[2]}"
+    elif [[ $1 =~ ^("$home"|"$base")/patches(/.*)?$ ]]; then
+        printf '%s%s' "$store" "${BASH_REMATCH[2]}"
+    else
+        printf '%s' "$1"
+    fi
+}
+
+# The mount and the file system of a path: a bind mount shares the second, a btrfs
+# subvolume the first.
+drive() {
+    findmnt -nro TARGET -T "$1" || true
+    stat -Lc %d "$1"
 }
 
 # A setting a newer D2Launcher brings goes with its comment to the end of a file
@@ -2558,10 +2758,6 @@ migrate_sigma_loader() {
         printf '%s' "$kept" >"${conf}.part"
         mv -f "${conf}.part" "$conf"
     fi
-    if [[ -d ${home}/bin/d2-stats ]]; then
-        rm -rf "${home}/bin/d2-stats"
-        log "D2Stats: ${home}/bin/d2-stats removed"
-    fi
     if [[ -f ${game}/sigma-loader.exe ]]; then
         rm -f "${game}/sigma-loader.exe"
         log 'D2Stats: sigma-loader.exe removed'
@@ -2573,7 +2769,7 @@ migrate_sigma_loader() {
 # without Median XL. The second folder goes after a question, its saves before
 # 1.14 into the one that stays.
 migrate_vanilla() {
-    local vanilla="${game}-vanilla" tar="${backups}/diablo2-vanilla.tar" own="${backups}/diablo2.tar" from work
+    local vanilla="${home}/diablo2-vanilla" tar="${backups}/diablo2-vanilla.tar" own="${backups}/diablo2.tar" from work
     if [[ -d $vanilla && ! -d $game ]]; then
         mv "$vanilla" "$game"
         [[ ! -f $tar || -f $own ]] || mv "$tar" "$own"
@@ -2615,9 +2811,9 @@ with_mxl() {
 
 store_tar() {
     local work
-    rm -rf "${patches}"/tmp.*
-    mkdir -p "$patches"
-    work="$(mktemp -d -p "$patches")"
+    rm -rf "${store}"/tmp.*
+    mkdir -p "$store"
+    work="$(mktemp -d -p "$store")"
     tar -xf "$1" -C "$work"
     store_base "${work}/$(tar -tf "$1" | sed -n '1{s|/.*||;p}')"
     rm -rf "$work"
@@ -2635,8 +2831,8 @@ migrate_portable() {
     done <<'EOF'
 d2launcher.conf d2launcher.conf
 .wineprefix wineprefix
-res/patches patches
-res/wine64 bin/wine
+res/patches store
+res/wine64 wine
 EOF
     [[ ! -f ${dir}/res/d2-patch.zip ]] || rm -rf "${dir}/res"
 }
@@ -2735,10 +2931,10 @@ set_setting() {
 migrate_tweaks() {
     local db="${home}/tweaks.db" name='' body='' line file
     [[ -f $db ]] || return 0
-    mkdir -p "$user_tweaks" "${cache}/tweaks" "$backups"
+    mkdir -p "$user_tweaks" "$backups"
     # 4.x downloaded beside the tweaks.
     for file in "${user_tweaks}"/*.zip; do
-        mv -f "$file" "${cache}/tweaks/"
+        mv -f "$file" "${cache}/"
     done
     while IFS= read -r line || [[ -n $line ]]; do
         case $line in
@@ -2771,30 +2967,30 @@ save_tweak() {
 # compares with.
 migrate_patches() {
     local zip tag
-    for zip in "${patches}"/d2launcher-mxl-*.zip; do
+    for zip in "${store}"/d2launcher-mxl-*.zip; do
         tag="${zip##*/d2launcher-mxl-}"
         tag="${tag%.zip}"
         step --no-cancel "Moving Median XL ${tag} into the new store" "Median XL ${tag} migration failed" \
             store_zip "$zip" "$tag" || return 0
     done
     tag="$(installed_tag)"
-    if [[ -n $tag && ! -f ${game}/d2launcher-patch.sha1 && -f ${patches}/${tag}.sha1 ]]; then
-        cp "${patches}/${tag}.sha1" "${game}/d2launcher-patch.sha1"
+    if [[ -n $tag && ! -f ${game}/d2launcher/median-xl.sha1 && -f ${store}/median-xl-${tag}.sha1 ]]; then
+        cp "${store}/median-xl-${tag}.sha1" "${game}/d2launcher/median-xl.sha1"
     fi
 }
 
 store_zip() {
     local zip="$1" tag="$2" work sum name
-    rm -rf "${patches}"/tmp.*
-    work="$(mktemp -d -p "$patches")"
-    mkdir -p "${patches}/files"
+    rm -rf "${store}"/tmp.*
+    work="$(mktemp -d -p "$store")"
+    mkdir -p "${store}/files"
     unzip -q "$zip" -d "$work"
     (cd "$work" && find . -type f -printf '%P\0' | sort -z | xargs -0 -r sha1sum) >"${work}.sha1"
     valid_list "${work}.sha1"
     while read -r sum name; do
-        [[ -f ${patches}/files/${sum} ]] || mv "${work}/${name}" "${patches}/files/${sum}"
+        [[ -f ${store}/files/${sum} ]] || mv "${work}/${name}" "${store}/files/${sum}"
     done <"${work}.sha1"
-    mv -f "${work}.sha1" "${patches}/${tag}.sha1"
+    mv -f "${work}.sha1" "${store}/median-xl-${tag}.sha1"
     rm -rf "$work" "$zip"
 }
 
@@ -2830,6 +3026,22 @@ strict() {
     shopt -s inherit_errexit nullglob
 }
 
+# Locks the folder for this start, or fails when another one holds it.
+only_one() {
+    local status=0 old="${home}/d2launcher.lock"
+    exec 9<"$home"
+    flock -n 9 || status=$?
+    # NFS locks files alone and answers with another status than 1.
+    if ((status > 1)); then
+        status=0
+        exec 9>"${cache}/lock"
+        flock -n 9 || status=$?
+    fi
+    ((status == 0)) || return 1
+    # The lock up to 5.2, which may still run.
+    [[ ! -e $old ]] || flock -n "$old" rm -f "$old"
+}
+
 main() {
     strict
     places
@@ -2848,8 +3060,7 @@ main() {
     check_requirements
     [[ "$(zenity --version 2>/dev/null)" != [4-9]* ]] || icon_option=(--icon="$icon")
     mkdir -p "$home" "$backups" "$cache"
-    exec 9>"${home}/d2launcher.lock"
-    if ! flock -n 9; then
+    if ! only_one; then
         ui --notification --text='D2Launcher already running.' >/dev/null 2>&1 9>&- &
         return 0
     fi

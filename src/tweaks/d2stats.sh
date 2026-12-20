@@ -2,15 +2,15 @@
 # @name D2Stats
 # @description Shows character stats and notifies of item drops.
 # @game median-xl
-# @wrapper d2stats/d2stats.sh
+# @wrapper d2launcher/installed-tweaks/d2stats.sh
 # @env D2STATS_VERSION=5.1.1
 # @conflicts d2mxlutils
 set -euo pipefail
 
-# With arguments, as @wrapper calls the copy in the game folder, it
+# With arguments, as @wrapper calls it in the game folder, it
 # starts D2Stats once and then the game, with the Wine that stands before Game.exe.
 if (($#)); then
-    here="$(dirname "$(readlink -f "$0")")"
+    here="${PWD}/d2stats"
     wine=''
     for word in "$@"; do
         [[ $word != Game.exe ]] || break
@@ -82,7 +82,6 @@ tar -xzf "$tarball" -C "${dir}.part" --strip-components=2 "dxvk-${dxvk}/x32/d3d1
 # covers D2Stats: the desktop hardly draws a window nobody sees.
 echo 'dxgi.syncInterval = 0' >"${dir}.part/dxvk.conf"
 install -m 644 "$autoit" "${dir}.part/AutoIt3.exe"
-install -m 755 "$0" "${dir}.part/d2stats.sh"
 # D2Stats brings its sounds as wav for Linux, its default is mp3.
 printf '[General]\r\nuse-wav=1\r\n' >"${dir}.part/D2Stats.exe.ini"
 # Game.exe denies every program access to itself, and Wine lets no privilege past
