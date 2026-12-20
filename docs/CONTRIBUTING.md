@@ -24,8 +24,9 @@ Every change follows these rules.
 - Describe a tweak in `src/tweaks/` in its head, with the keys of **[➜ Custom Tweaks](REFERENCE.md#custom-tweaks)** it needs
 - Name the folder a tweak adds to the game folder in lowercase, without spaces. Files of the tool keep their names
 - Keep a tweak to itself. Name another one only under `@conflicts`, in both, the launcher acts on it
-- Give a tweak what it needs in the launcher through a key in its head, never through its file name in `src/d2launcher`
-- Pin each download of a tweak to a tested version with its sha256, and let a variable in `tweak_env` name another
+- Give a tweak what it needs in the launcher through a key in its head. `src/d2launcher` names none, except to clean up after older releases
+- Pin each download of a tweak to a tested version with its sha256. Name the version under `@env`, which `tweak_env` replaces
+- Name a tweak from the `tweaks.db` of D2Launcher 4.x under `@replaces` in the one that stands in for it
 - List a fix no release contains in `src/tweaks/fixes/fixes.csv`, after **[➜ Fixes](REFERENCE.md#fixes)**, with all columns. Pack the files and their licenses with `tar --owner=0 --group=0 --numeric-owner`
 - Keep a heading in `docs/REFERENCE.md` for each menu, its help button opens it
 

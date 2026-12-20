@@ -3,12 +3,12 @@
 # @description Notifies of item drops.
 # @game median-xl
 # @wrapper d2mxlutils/d2mxlutils.sh
+# @env D2MXLUTILS_VERSION=v1.27.8
 # @conflicts d2stats
-set -euo pipefail
-
 # D2Stats hangs beside D2MXLUtils, which drops signals Wine sends to the game, and
 # both write their code to the same place in it. Remove @conflicts with a release of
 # https://github.com/synonymouse/D2MXLUtils/pull/24 and pull/25.
+set -euo pipefail
 
 # D2MXLUtils reads the game through ptrace, which Yama limits to parents.
 ptrace_allowed() {
@@ -55,17 +55,16 @@ fetch() {
         --speed-limit 1024 --speed-time 60 "$@"
 }
 
-# The tested release with the sha256 of its AppImage. D2MXLUTILS_VERSION names
-# another, checked against the sha256 its release lists.
-tested=v1.27.8
-version="${D2MXLUTILS_VERSION:-$tested}"
+# The release of @env is checked against its sha256 here, another one against the sha256
+# it lists.
+version="$D2MXLUTILS_VERSION"
 if [[ ! $version =~ ^[A-Za-z0-9._-]+$ ]]; then
-    echo 'D2MXLUTILS_VERSION is a release, such as v1.27.8.' >&2
+    echo "D2MXLUTILS_VERSION=${version} is no release." >&2
     exit 1
 fi
 image="${D2_CACHE}/d2mxlutils-${version}.AppImage"
 if [[ ! -f $image ]]; then
-    if [[ $version == "$tested" ]]; then
+    if grep -qxF "# @env D2MXLUTILS_VERSION=${version}" "$0"; then
         sum=7805047c47e053ba39c29706e1708ddd136cd398f284ea3f79eb6f975a4de99f
     else
         sum="$(fetch "https://api.github.com/repos/synonymouse/D2MXLUtils/releases/tags/${version}" |

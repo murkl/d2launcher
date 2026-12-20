@@ -94,17 +94,20 @@ echo 'kernel.yama.ptrace_scope=0' | sudo tee /etc/sysctl.d/99-d2mxlutils.conf
 - Each option counts once. The one of a tweak replaces the one in `game_options` and the default, such as `-ddraw` of cnc-ddraw the `-3dfx`
 - **Disable** in a tweak stops it from starting with the game, its files stay. **Enable** brings it back
 - Enabling a tweak disables the ones it conflicts with, such as cnc-ddraw and D2GL or D2Stats and D2MXLUtils
+- cnc-ddraw and D2GL install again by themselves when another tweak overwrote their files, such as the QOL Mod Pack. Their settings stay
 - PlugY is part of the game files and always starts
 - The game and the windows of its tweaks, such as D2Stats, are one app with the icon of D2Launcher. Switch between them as between the windows of an app, on GNOME with Alt and the key above Tab. A Wine other than Proton and programs such as gamescope show their own icon
 
 ### D2GL
 
-**Play** installs D2GL by itself when `-3dfx` finds no `glide3x.dll`, offline once it is downloaded. Without a `d2gl.ini`, it starts with these settings:
+**Play** installs the tweak D2GL by itself when `-3dfx` finds no `glide3x.dll`, offline once it is downloaded. The D2GL of Median XL and the one of the tweak start with these settings:
 
 - Fullscreen. Alt+Enter in the game puts it in a window. Start in a window with `game_options=-fullscreen false`, for Diablo II alone with `fullscreen=false` in `d2gl.ini`
 - Sharp upscaling, Sharpen and FXAA
 - HD cursor and Motion Prediction
 - No intro
+
+For Diablo II alone, disable the tweak D2GL to choose another renderer in `game_options`, such as `-ddraw`.
 
 ### Widescreen
 
@@ -122,7 +125,7 @@ The QOL Mod Pack plays in a widescreen resolution already. The other tweaks leav
 
 - Installed tweaks that share files with it are installed again. The backup takes their files first
 - Files `keep` names stay
-- Settings written while playing, such as `d2gl.ini`, stay
+- Files written later outside the folders of the tweak stay
 - Without the button, run **Settings › Reset Game Folder** once and install the tweaks again
 - **Play** installs D2GL again while `-3dfx` needs it
 
@@ -152,6 +155,8 @@ A custom tweak is `~/.d2launcher/tweaks/<id>.sh`. It replaces a tweak of the sam
 | `@wrapper` | `tool/tool.sh` | Program that starts the game |
 | `@options` | `-direct -txt` | Options of Diablo II it needs |
 | `@conflicts` | `d2stats` | ID of a tweak that does not start together with it. One per line. One of the two is enough |
+| `@provides` | `glide3x.dll` | File it brings. **Play** installs the tweak when `-3dfx` finds no `glide3x.dll`, a custom one first |
+| `@env` | `TOOL_VERSION=1.2` | Variable for the tweak with its default, such as the tested version. One per line |
 | `@open` | `tool/tool.exe` | Windows program the button **Open** starts |
 | `@settings` | `tool/config.exe` | Windows program the button **Settings** starts |
 
@@ -164,7 +169,7 @@ Programs are named by their path in the game folder, one directly in it as `./to
 | `WINE` | Wine that runs the game |
 | `WINEPREFIX` | Wine prefix of the game |
 
-A line `tweak_env=NAME=value` in the configuration adds another. What the tweak prints to standard output shows after **Install**, each line a paragraph:
+A line `tweak_env=NAME=value` in the configuration replaces a variable of `@env` or adds another. What the tweak prints to standard output shows after **Install**, each line a paragraph:
 
 | Line | Shows |
 | --- | --- |
@@ -246,7 +251,7 @@ How D2Launcher updates depends on its installation:
 | --- | --- | --- |
 | `median_xl` | `true` | Median XL on top of Diablo II |
 | `channel` | `public` | Median XL channel, `public` or `beta` |
-| `keep` | empty | File in the game folder that Median XL updates leave untouched, such as `ddraw.ini`. One per line |
+| `keep` | empty | File in the game folder that Median XL updates leave untouched, such as `font.mpq`. One per line |
 | `game_env` | empty | Environment variable for the game, such as `PULSE_LATENCY_MSEC=120`. One per line |
 | `game_wrapper` | empty | Program that starts the game, with its arguments, such as `gamemoderun`. One per line |
 | `game_options` | empty | Extra options for Diablo II, such as `-ns` to turn off the sound |

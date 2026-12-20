@@ -3,6 +3,7 @@
 # @description Adds Will Scarlet's mods for 1.13d, with PlugY and D2GL.
 # @game diablo2
 # @options -direct -txt
+# @env QOL_COMMIT=b16211df1e5be2f3ca78ceaf8951e53bccd6dff2
 set -euo pipefail
 
 fetch() {
@@ -10,10 +11,9 @@ fetch() {
         --speed-limit 1024 --speed-time 60 "$@"
 }
 
-# The tested commit with the sha256 of its tarball. QOL_COMMIT names another,
-# whose full hash vouches for its content.
-tested=b16211df1e5be2f3ca78ceaf8951e53bccd6dff2
-commit="${QOL_COMMIT:-$tested}"
+# The commit of @env is checked against its sha256 here, the full hash of another one
+# vouches for its content.
+commit="$QOL_COMMIT"
 if [[ ! $commit =~ ^[0-9a-f]{40}$ ]]; then
     echo 'QOL_COMMIT is the full hash of a commit.' >&2
     exit 1
@@ -30,7 +30,7 @@ case "$(sha256sum "${D2_DIR}/D2gfx.dll" 2>/dev/null | cut -d ' ' -f 1)" in
 esac
 if [[ ! -f $tarball ]]; then
     fetch -o "${tarball}.part" "https://codeload.github.com/whipowill/d2-plugy-qol/tar.gz/${commit}"
-    if [[ $commit == "$tested" ]]; then
+    if grep -qxF "# @env QOL_COMMIT=${commit}" "$0"; then
         echo "1191723c05cefd40e60d876c3b10a35e0ea09211062120253bbd2eecbd8ac0a2  ${tarball}.part" | sha256sum -c --quiet
     fi
     mv -f "${tarball}.part" "$tarball"

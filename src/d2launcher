@@ -90,7 +90,7 @@ median_xl=true
 channel=public
 
 # File that Median XL updates leave untouched. One per line.
-#keep=ddraw.ini
+#keep=font.mpq
 
 # Environment variable for the game, as NAME=value. One per line.
 #game_env=PULSE_LATENCY_MSEC=120
@@ -118,11 +118,14 @@ EOF
     tweak_examples
 }
 
-# A commented setting per tweak with a tested version, both read from its script.
+# A commented setting per variable the tweaks name under @env.
 tweak_examples() {
-    awk '/^tested=/ { tested = substr($0, 8) }
-        match($0, /[A-Z0-9_]+:-[$]tested/) { print "#tweak_env=" substr($0, RSTART, RLENGTH - 9) "=" tested }' \
-        "${dir}"/tweaks/*.sh
+    local -A path=()
+    local id
+    tweak_paths
+    while IFS= read -r id; do
+        tweak_meta "${path[$id]}" env | sed 's/^/#tweak_env=/'
+    done < <(tweak_ids)
 }
 
 # Reads a settings file over the defaults and puts its values in force with the
@@ -229,14 +232,14 @@ read_settings() {
             ;;
         keep)
             if [[ -n $value && ! $value =~ ^${FILE_NAME}$ ]]; then
-                problem="Line ${n}: keep is a file name of the game folder, such as ddraw.ini."
+                problem="Line ${n}: keep is a file name of the game folder, such as font.mpq."
                 return 1
             fi
             [[ -z $value ]] || keep+=("$value")
             ;;
         tweak_env)
             if [[ -n $value && ! $value =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
-                problem="Line ${n}: tweak_env is NAME=value, such as D2GL_VERSION=v1.3.3."
+                problem="Line ${n}: tweak_env is NAME=value, such as TOOL_VERSION=1.2."
                 return 1
             fi
             case ${value%%=*} in
@@ -760,9 +763,9 @@ reinstall_wine() {
 # ////////////////////////////////////////////////////////////////////////////
 
 # Everything a game needs, set up where it is missing: the game folder, Wine,
-# Median XL on or off as median_xl says, and D2GL for -3dfx with its start values.
+# Median XL on or off as median_xl says, with its start values, and what -3dfx needs.
 ready() {
-    ready_game && ready_wine && ready_mxl true && ready_glide && seed_d2gl
+    ready_game && ready_wine && ready_mxl true && ready_glide && seed_mxl
 }
 
 # With median_xl on, the channel's newest version in the store comes in first,
@@ -850,7 +853,7 @@ game_start() {
             put options "$entry"
         done < <(split_options "${words[@]}")
     done
-    # The D2GL of Median XL takes fullscreen from this option alone, not from d2gl.ini.
+    # The renderer of Median XL takes fullscreen from this option alone, not from its file.
     line=" ${options[*]} "
     if [[ -n $(installed_tag) && $line == *' -3dfx '* && $line != *' -fullscreen '* ]]; then
         options+=('-fullscreen true')
@@ -1054,26 +1057,20 @@ restore_base() {
     mv "$part" "$game"
 }
 
-# D2GL for -3dfx where Diablo II alone lacks a Glide wrapper. Median XL brings
-# its own. The tweak d2gl runs as the Tweaks menu finds it.
+# With -3dfx, Game.exe draws through glide3x.dll. Median XL brings one, for Diablo II
+# alone a tweak does.
 ready_glide() {
-    local -A path=()
-    local programs=() options=() status=0
-    [[ $median_xl == false && ! -f ${game}/glide3x.dll ]] || return 0
+    local programs=() options=()
+    [[ ! -f ${game}/glide3x.dll ]] || return 0
     game_start
-    [[ " ${options[*]} " == *' -3dfx '* ]] || return 0
-    tweak_paths
-    run_tweak D2GL "${path[d2gl]}" || status=$?
-    ((status == 0)) && return 0
-    ((status == 130)) || ui_error "D2GL installation failed$(log_hint)"
-    return 1
+    [[ " ${options[*]} " != *' -3dfx '* ]] || provide_file glide3x.dll
 }
 
-# Start values for a D2GL without settings: sharp upscaling and smooth motion,
-# the colors left as Blizzard made them. Each start D2GL reads its d2gl.ini and
-# writes it back whole, its own defaults filled in.
-seed_d2gl() {
-    [[ -f ${game}/d2gl.mpq && ! -f ${game}/d2gl.ini ]] || return 0
+# Start values for the D2GL Median XL brings, where it has no settings: sharp upscaling
+# and smooth motion, the colors left as Blizzard made them. Each start D2GL reads its
+# d2gl.ini and writes it back whole, its own defaults filled in.
+seed_mxl() {
+    [[ -n $(installed_tag) && -f ${game}/d2gl.mpq && ! -f ${game}/d2gl.ini ]] || return 0
     cat >"${game}/d2gl.ini.part" <<'EOF'
 [Screen]
 fullscreen=true
@@ -1088,7 +1085,7 @@ motion_prediction=true
 skip_intro=true
 EOF
     mv -f "${game}/d2gl.ini.part" "${game}/d2gl.ini"
-    log "D2GL: start values in ${game}/d2gl.ini"
+    log "Median XL: start values in ${game}/d2gl.ini"
 }
 
 # ////////////////////////////////////////////////////////////////////////////
@@ -1381,13 +1378,10 @@ prune_store() {
 # one with a list of its files uninstalled, and the programs it names opened.
 tweaks_menu() {
     local -A path=() games=()
-    local name names title rows choice answer output status state actions buttons program needs reason current update
+    local name names title rows choice answer output status state actions buttons program needs reason update
     tweak_paths
     mapfile -t names < <(for name in "${!path[@]}"; do printf '%s\t%s\n' "$(tweak_name "$name")" "$name"; done | sort -f | cut -f 2)
     while true; do
-        # Read each time, Configuration may change it.
-        current=diablo2
-        [[ $median_xl == false ]] || current=median-xl
         rows=()
         for name in "${names[@]}"; do
             games[$name]="$(tweak_meta "${path[$name]}" game)"
@@ -1399,7 +1393,7 @@ tweaks_menu() {
         [[ -n $choice ]] || return 0
         title="$(tweak_name "$choice")"
         case ${games[$choice]} in
-        '' | all | "$current") needs='' ;;
+        '' | all | "$(current_game)") needs='' ;;
         median-xl) needs=true reason='Not available without Median XL' ;;
         diablo2) needs=false reason='Not available with Median XL' ;;
         *)
@@ -1442,7 +1436,7 @@ tweaks_menu() {
                 --filename="${path[$choice]}" --ok-label="$answer" --cancel-label="$BACK" || break
         done
         case $answer in
-        Enable) enable_tweak "$choice" ;;
+        Enable) resume_tweak "$choice" ;;
         Disable) disable_tweak "$choice" ;;
         Open | Settings)
             program="$(tweak_meta "${path[$choice]}" "${answer,,}")"
@@ -1456,8 +1450,9 @@ tweaks_menu() {
         ready_mxl false || continue
         status=0
         run_tweak "$title" "${path[$choice]}" || status=$?
-        ((status != 130)) || continue
-        if ((status == 0)); then
+        if ((status == 130)); then
+            :
+        elif ((status == 0)); then
             register_tweak "$choice" "${path[$choice]}"
             ui_info "$(esc "$title") installed$(tweak_message "${run}/tweak/tweak.message")" --width=720
         elif grep -qs '^! ' "${run}/tweak/tweak.out"; then
@@ -1466,6 +1461,7 @@ tweaks_menu() {
             output="$(tail -n 12 "${run}/tweak/tweak.log")"
             ui_error "$(esc "$title") failed with status ${status}${output:+$(part Output "<tt>$(esc "$output")</tt>")}$(log_hint)" --width=600
         fi
+        restore_renderer "$choice"
     done
 }
 
@@ -1481,11 +1477,25 @@ tweak_paths() {
     done
 }
 
+# The IDs of the tweaks in path of the caller, one per line, always in the same order.
+tweak_ids() {
+    ((${#path[@]} == 0)) || printf '%s\n' "${!path[@]}" | LC_ALL=C sort
+}
+
 # What the head of a tweak says under a key, one line each: "# @key value" in the
 # comments before the first code, nothing for a key left out or empty.
 # docs/REFERENCE.md#custom-tweaks lists the keys.
 tweak_meta() {
     sed -n -e '/^#/!q' -e 's/[[:space:]]*$//' -e "s/^# @$2  *\([^ ]\)/\1/p" "$1"
+}
+
+# Whether the head of a tweak has the value given under a key.
+tweak_has() {
+    local value
+    while IFS= read -r value; do
+        [[ $value != "$3" ]] || return 0
+    done < <(tweak_meta "$1" "$2")
+    return 1
 }
 
 # The name of a tweak in the interface, its id for one whose script is gone or
@@ -1503,6 +1513,11 @@ tweak_names() {
     local id text=''
     for id; do text+="${text:+, }$(tweak_name "$id")"; done
     printf '%s' "$text"
+}
+
+# The game median_xl chooses, as @game names it.
+current_game() {
+    if [[ $median_xl == true ]]; then printf median-xl; else printf diablo2; fi
 }
 
 # The name of a game under @game, any other value as it is.
@@ -1584,26 +1599,31 @@ enable_tweak() {
     for file in "$state"/*; do
         other="${file##*/}"
         [[ $other != *.off && $(tweak_state "$other") == Enabled ]] || continue
-        if conflicts "${state}/$1" "$other" || conflicts "$file" "$1"; then
+        if tweak_has "${state}/$1" conflicts "$other" || tweak_has "$file" conflicts "$1"; then
             disable_tweak "$other"
             notify "$(tweak_name "$other") disabled, conflicts with $(tweak_name "$1")"
         fi
     done
 }
 
+# Enables a disabled tweak. A file two tweaks write holds what the last one wrote, so a
+# renderer that shares files with another installed one runs again first. Any other does
+# not, as its script may write its settings anew.
+resume_tweak() {
+    local shared
+    shared="$(sharing_tweaks "$1")" || return 0
+    if [[ -z $shared ]] || ! draws "${game}/d2launcher-tweaks/$1.off"; then
+        enable_tweak "$1"
+    elif ready_wine; then
+        ! rerun_tweak "$1" || enable_tweak "$1"
+        restore_renderer "$1"
+    fi
+}
+
 disable_tweak() {
     local file="${game}/d2launcher-tweaks/$1"
     mv -f "$file" "${file}.off"
     log "Tweaks: $1 disabled"
-}
-
-# Whether the tweak of a script names another one as a conflict.
-conflicts() {
-    local name
-    while IFS= read -r name; do
-        [[ $name != "$2" ]] || return 0
-    done < <(tweak_meta "$1" conflicts)
-    return 1
 }
 
 # Enabled or Disabled for an installed tweak that starts with the game, by a program
@@ -1637,6 +1657,84 @@ run_tweak() {
     ui_progress "Installing $1" tweak_job "$2" "$work" "${name%.sh}" || status=$?
     record_tweak "${name%.sh}" || return 1
     return "$status"
+}
+
+# Runs an installed tweak again, the copy of its script in the game folder.
+rerun_tweak() {
+    local file="${game}/d2launcher-tweaks/$1" title status=0
+    title="$(tweak_name "$1")"
+    [[ -f $file ]] || file+=.off
+    cp "$file" "${run}/$1.sh"
+    run_tweak "$title" "${run}/$1.sh" || status=$?
+    case $status in
+    0) return 0 ;;
+    130) title="$(esc "$title") cancelled" ;;
+    *) title="$(esc "$title") failed with status ${status}" ;;
+    esac
+    ui_error "${title}$(alert_part 'Tweak incomplete' 'Install it again.')$(log_hint)"
+    return 1
+}
+
+# Whether a tweak has a renderer among its options.
+draws() {
+    local word words
+    read -ra words <<<"$(tweak_meta "$1" options)"
+    for word in "${words[@]}"; do
+        ! renderer "$word" || return 0
+    done
+    return 1
+}
+
+# The enabled tweak whose renderer the game starts with, the last one as in game_start.
+# Empty for none.
+renderer_tweak() {
+    local file tweak=''
+    for file in "${game}"/d2launcher-tweaks/*; do
+        [[ $file == *.off ]] || ! draws "$file" || tweak="${file##*/}"
+    done
+    printf '%s' "$tweak"
+}
+
+# After the run of the tweaks given, the one whose renderer the game starts with runs again
+# where it shares files with one of them, as the game does not draw with those of another.
+restore_renderer() {
+    local tweak id
+    tweak="$(renderer_tweak)"
+    [[ -n $tweak ]] || return 0
+    for id; do
+        [[ $id != "$tweak" && "$(sharing_tweaks "$id" | tail -n 1)" == "$tweak" ]] || continue
+        rerun_tweak "$tweak" || true
+        return 0
+    done
+}
+
+# Installs the first tweak for this game that provides the file given, a custom one before
+# those D2Launcher brings. Without one, the game starts as it is.
+provide_file() {
+    local -A path=()
+    local ids id of own title status=0
+    tweak_paths
+    mapfile -t ids < <(
+        while IFS= read -r id; do
+            [[ ${path[$id]} == "$user_tweaks"/* ]] && printf '0 %s\n' "$id" || printf '1 %s\n' "$id"
+        done < <(tweak_ids) | LC_ALL=C sort | cut -d ' ' -f 2-
+    )
+    for id in "${ids[@]}"; do
+        of="$(tweak_meta "${path[$id]}" game)"
+        [[ ${of:-all} == @(all|"$(current_game)") ]] || continue
+        # A custom one without the key provides what the one it replaces does.
+        own="${dir}/tweaks/${id}.sh"
+        tweak_has "${path[$id]}" provides "$1" || { [[ -f $own ]] && tweak_has "$own" provides "$1"; } || continue
+        title="$(tweak_name "$id")"
+        run_tweak "$title" "${path[$id]}" || status=$?
+        if ((status == 0)); then
+            register_tweak "$id" "${path[$id]}"
+            return 0
+        fi
+        ((status == 130)) || ui_error "$(esc "$title") installation failed$(log_hint)"
+        return 1
+    done
+    log "Tweaks: none provides $1"
 }
 
 # Each folder in the game folder, and each file with what changes when it is
@@ -1674,10 +1772,10 @@ tweak_files() {
     done <"$1"
 }
 
-# A file two tweaks write holds what the last one wrote, so the installed ones that
-# share files with the tweak run again, enabled or disabled as they are.
+# The installed tweaks that share files with the one given run again after it is gone,
+# enabled or disabled as they are.
 uninstall_tweak() {
-    local state="${game}/d2launcher-tweaks" title name names again=() note='' status
+    local title name names again=() note=''
     title="$(tweak_name "$1")"
     names="$(sharing_tweaks "$1")" || return 0
     [[ -z $names ]] || mapfile -t again <<<"$names"
@@ -1688,26 +1786,29 @@ uninstall_tweak() {
     ((${#again[@]} == 0)) || ready_wine || return 0
     step --no-cancel "Uninstalling ${title}" "$(esc "$title") uninstall failed" remove_tweak "$1" "${again[@]}" || return 0
     for name in "${again[@]}"; do
-        status=0
-        if [[ -f ${state}/${name} ]]; then
-            cp "${state}/${name}" "${run}/${name}.sh"
-        else
-            cp "${state}/${name}.off" "${run}/${name}.sh"
-        fi
-        run_tweak "$(tweak_name "$name")" "${run}/${name}.sh" || status=$?
-        ((status == 0)) || ui_error "$(esc "$(tweak_name "$name")") failed with status ${status}$(alert_part 'Tweak not installed' 'Install it again.')$(log_hint)"
+        rerun_tweak "$name" || true
     done
+    # One of them may share files with the renderer that the uninstalled one does not.
+    [[ ${name:-} == "$(renderer_tweak)" ]] || restore_renderer "${again[@]}"
     notify "${title} uninstalled"
 }
 
-# The installed tweaks that list a file of the one given, one per line.
+# The installed tweaks that list a file of the one given, one per line. The one whose
+# renderer the game starts with is last, as the last one to run wins.
 sharing_tweaks() {
-    local lists="${game}/d2launcher-tweaks.files" other shared
+    local lists="${game}/d2launcher-tweaks.files" other shared renderer last=''
+    [[ -f ${lists}/$1 ]] || return 0
+    renderer="$(renderer_tweak)"
     for other in "$lists"/*; do
         [[ ${other##*/} != "$1" && -n $(tweak_state "${other##*/}") ]] || continue
         shared="$(LC_ALL=C comm -12 <(tweak_files "${lists}/$1" | LC_ALL=C sort -u) <(tweak_files "$other" | LC_ALL=C sort -u))"
-        [[ -z $shared ]] || printf '%s\n' "${other##*/}"
+        if [[ -n $shared && ${other##*/} == "$renderer" ]]; then
+            last="$renderer"
+        elif [[ -n $shared ]]; then
+            printf '%s\n' "${other##*/}"
+        fi
     done
+    [[ -z $last ]] || printf '%s\n' "$last"
 }
 
 # The files of a tweak go into a backup, and those of Diablo II and Median XL come
@@ -1811,11 +1912,24 @@ apply_fixes() {
     [[ -z $tried ]] || echo "No fixes for this version of $1"
 }
 
-# What a tweak prints goes into tweak.log and into the log. Its fixes come last.
+# The variables of its head come before tweak_env and those of D2Launcher, as the last
+# one wins. An empty one of tweak_env leaves the one of the head. What a tweak prints goes into tweak.log and into the log. Its fixes come last.
 tweak_job() {
     (
         cd "$2"
-        with_wine "${tweak_env[@]}" D2_DIR="$game" D2_CACHE="${cache}/tweaks" WINE="$wine" bash "$1" > >(tee tweak.out)
+        local line variables=()
+        while IFS= read -r line; do
+            if [[ ! $line =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+                echo "@env ${line}: a variable is NAME=value."
+                exit 1
+            fi
+            variables+=("$line")
+        done < <(tweak_meta "$1" env)
+        for line in "${tweak_env[@]}"; do
+            [[ $line == *= && " ${variables[*]%%=*} " == *" ${line%=} "* ]] || variables+=("$line")
+        done
+        with_wine "${variables[@]}" D2_DIR="$game" D2_CACHE="${cache}/tweaks" WINE="$wine" \
+            WINEPREFIX="$prefix" bash "$1" > >(tee tweak.out)
         wait "$!"
         mv tweak.out tweak.message
         apply_fixes "$3" "$2"
@@ -2315,7 +2429,7 @@ migrate() {
     migrate_tweaks
     migrate_patches
     migrate_vanilla
-    migrate_d2stats
+    migrate_sigma_loader
     migrate_backups
     # The parts of launch_options go into the lines migrate_new_settings brings.
     migrate_new_settings
@@ -2422,16 +2536,16 @@ set_launch_options() {
     set_setting "$file" game_options '' "${rest[*]}"
 }
 
-# Up to 5.2 D2Stats started beside Median XL through sigma-loader. The tweak d2stats
-# does without, so its setting, its folder and sigma-loader go.
-migrate_d2stats() {
+# Up to 5.2 D2Launcher itself started D2Stats, through sigma-loader. Its setting, its
+# folder and sigma-loader go.
+migrate_sigma_loader() {
     local line kept='' skip=false
     if grep -qE '^[[:space:]]*d2stats=' "$conf" 2>/dev/null; then
         while IFS= read -r line || [[ -n $line ]]; do
             if [[ $line == '# D2Stats beside Median XL. With true, Play starts it before the game.' ]]; then
                 continue
             elif [[ $line =~ ^[[:space:]]*d2stats= ]]; then
-                log "Settings: ${line} goes, the tweak d2stats starts D2Stats"
+                log "Settings: ${line} goes"
                 skip=true
                 continue
             elif "$skip" && [[ -z $line ]]; then
@@ -2616,8 +2730,8 @@ set_setting() {
     mv -f "${file}.part" "$file"
 }
 
-# 4.x kept the tweaks in tweaks.db, between ###!> tweak_name lines. The two it
-# brought come with D2Launcher now, any other becomes a script of its own.
+# 4.x kept the tweaks in tweaks.db, between ###!> tweak_name lines. One that a tweak of
+# D2Launcher replaces goes, any other becomes a script of its own.
 migrate_tweaks() {
     local db="${home}/tweaks.db" name='' body='' line file
     [[ -f $db ]] || return 0
@@ -2643,9 +2757,10 @@ migrate_tweaks() {
 
 save_tweak() {
     local name="$1" file
-    case $name in
-    '' | GavinK88/d2gl-mxl-1.0 | FunkyFr3sh/cnc-ddraw) return 0 ;;
-    esac
+    [[ -n $name ]] || return 0
+    for file in "${dir}"/tweaks/*.sh; do
+        ! tweak_has "$file" replaces "$name" || return 0
+    done
     file="${name//[^[:alnum:]._-]/_}"
     printf '#!/usr/bin/env bash\n# @name %s\n# @description %s, from tweaks.db\n%s' "$name" "$name" "$2" >"${user_tweaks}/${file}.sh"
     log "Tweaks: ${name} is now ${user_tweaks}/${file}.sh"

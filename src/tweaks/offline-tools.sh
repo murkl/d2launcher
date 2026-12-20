@@ -3,6 +3,8 @@
 # @description Edits offline characters, items and stashes.
 # @game median-xl
 # @open offline-tools/MedianXLOfflineTools.exe
+# @env OFFLINE_TOOLS_VERSION=0.6.6
+# @env OFFLINE_TOOLS_DATA=2.14.6
 set -euo pipefail
 
 fetch() {
@@ -25,21 +27,22 @@ asset() {
     mv -f "${path}.part" "$path"
 }
 
-# The tested release. OFFLINE_TOOLS_VERSION names another.
-tested=0.6.6
-version="${OFFLINE_TOOLS_VERSION:-$tested}"
-sum=''
-[[ $version != "$tested" ]] || sum=bf4bb0bcd4f9551e7ade1a710c359185d5f1143dc322bd1ebea7c53fa59e6715
+# Whether a variable has the value of @env, whose sha256 stands here.
+tested() {
+    grep -qxF "# @env $1=${!1}" "$0"
+}
 
-# The tested game data, named by its Median XL version and part of the same release.
-# OFFLINE_TOOLS_DATA names another.
-tested=2.14.6
-data="${OFFLINE_TOOLS_DATA:-$tested}"
+version="$OFFLINE_TOOLS_VERSION"
+sum=''
+! tested OFFLINE_TOOLS_VERSION || sum=bf4bb0bcd4f9551e7ade1a710c359185d5f1143dc322bd1ebea7c53fa59e6715
+
+# The game data, named by its Median XL version and part of the same release.
+data="$OFFLINE_TOOLS_DATA"
 data_sum=''
-[[ -z $sum || $data != "$tested" ]] || data_sum=a64b66c2b26a59a3845915e6c479e2afda2845ca3e9bf123bc93b35b9dbf4502
+[[ -z $sum ]] || ! tested OFFLINE_TOOLS_DATA || data_sum=a64b66c2b26a59a3845915e6c479e2afda2845ca3e9bf123bc93b35b9dbf4502
 
 if [[ ! $version =~ ^[A-Za-z0-9._-]+$ || ! $data =~ ^[A-Za-z0-9._-]+$ ]]; then
-    echo 'OFFLINE_TOOLS_VERSION is a release, such as 0.6.6, OFFLINE_TOOLS_DATA a Median XL version, such as 2.14.6.' >&2
+    echo "OFFLINE_TOOLS_VERSION=${version} is no release or OFFLINE_TOOLS_DATA=${data} no Median XL version." >&2
     exit 1
 fi
 repo=kambala-decapitator/MedianXLOfflineTools
