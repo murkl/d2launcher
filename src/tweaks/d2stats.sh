@@ -2,12 +2,12 @@
 # @name D2Stats
 # @description Shows character stats and notifies of item drops.
 # @game median-xl
-# @launch d2stats/d2stats.sh %command%
-# @conflicts none
-# @settings none
+# @wrapper d2stats/d2stats.sh
+# @env D2STATS_VERSION=5.1.1
+# @conflicts d2mxlutils
 set -euo pipefail
 
-# With arguments, as the launch options call the copy in the game folder, it
+# With arguments, as @wrapper calls the copy in the game folder, it
 # starts D2Stats once and then the game, with the Wine that stands before Game.exe.
 if (($#)); then
     here="$(dirname "$(readlink -f "$0")")"
@@ -34,17 +34,16 @@ fetch() {
         --speed-limit 1024 --speed-time 60 "$@"
 }
 
-# The tested release with the sha256 of its zip. D2STATS_VERSION names another,
-# checked against the sha256 its release lists.
-tested=5.1.1
-version="${D2STATS_VERSION:-$tested}"
+# The release of @env is checked against its sha256 here, another one against the sha256
+# it lists.
+version="$D2STATS_VERSION"
 if [[ ! $version =~ ^[A-Za-z0-9._-]+$ ]]; then
-    echo 'D2STATS_VERSION is a release, such as 5.1.1.' >&2
+    echo "D2STATS_VERSION=${version} is no release." >&2
     exit 1
 fi
 zip="${D2_CACHE}/d2stats-${version}.zip"
 if [[ ! -f $zip ]]; then
-    if [[ $version == "$tested" ]]; then
+    if grep -qxF "# @env D2STATS_VERSION=${version}" "$0"; then
         sum=96d6db6925a1ed9be482603c020b874b127d057c0e893e9b0e5ddda65a178159
     else
         sum="$(fetch "https://api.github.com/repos/azadix/D2Stats/releases/tags/${version}" |

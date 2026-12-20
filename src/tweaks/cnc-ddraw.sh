@@ -2,8 +2,10 @@
 # @name cnc-ddraw
 # @description Draws the game with DirectDraw, for older graphics cards.
 # @game all
-# @launch -ddraw
+# @options -ddraw
+# @env CNC_DDRAW_VERSION=v7.1.0.0
 # @conflicts d2gl
+# @replaces FunkyFr3sh/cnc-ddraw
 # @settings cnc-ddraw config.exe
 set -euo pipefail
 
@@ -12,17 +14,16 @@ fetch() {
         --speed-limit 1024 --speed-time 60 "$@"
 }
 
-# The tested release with the sha256 of its zip. CNC_DDRAW_VERSION names another,
-# checked against the sha256 its release lists. Releases before mid-2025 list none.
-tested=v7.1.0.0
-version="${CNC_DDRAW_VERSION:-$tested}"
+# The release of @env is checked against its sha256 here, another one against the sha256
+# it lists. Releases before mid-2025 list none.
+version="$CNC_DDRAW_VERSION"
 if [[ ! $version =~ ^[A-Za-z0-9._-]+$ ]]; then
-    echo 'CNC_DDRAW_VERSION is a release, such as v7.1.0.0.' >&2
+    echo "CNC_DDRAW_VERSION=${version} is no release." >&2
     exit 1
 fi
 zip="${D2_CACHE}/cnc-ddraw-${version}.zip"
 if [[ ! -f $zip ]]; then
-    if [[ $version == "$tested" ]]; then
+    if grep -qxF "# @env CNC_DDRAW_VERSION=${version}" "$0"; then
         sum=0b13ab89a64c9918189b1dadd449ef6ed3cb3b7b19cabd96d8adbd95505bb908
     else
         sum="$(fetch "https://api.github.com/repos/FunkyFr3sh/cnc-ddraw/releases/tags/${version}" |
@@ -50,4 +51,4 @@ if [[ ! -f $ini ]]; then
 fi
 unzip -qo "$zip" -x ddraw.ini -d "$D2_DIR"
 [[ ! -f ${ini}.part ]] || mv "${ini}.part" "$ini"
-echo 'Change its settings in Tweaks › cnc-ddraw › Settings.'
+echo 'Settings: Tweaks › cnc-ddraw › Settings'

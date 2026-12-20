@@ -2,9 +2,8 @@
 # @name QOL Mod Pack
 # @description Adds Will Scarlet's mods for 1.13d, with PlugY and D2GL.
 # @game diablo2
-# @launch -direct -txt
-# @conflicts none
-# @settings none
+# @options -direct -txt
+# @env QOL_COMMIT=b16211df1e5be2f3ca78ceaf8951e53bccd6dff2
 set -euo pipefail
 
 fetch() {
@@ -12,10 +11,9 @@ fetch() {
         --speed-limit 1024 --speed-time 60 "$@"
 }
 
-# The tested commit with the sha256 of its tarball. QOL_COMMIT names another,
-# whose full hash vouches for its content.
-tested=b16211df1e5be2f3ca78ceaf8951e53bccd6dff2
-commit="${QOL_COMMIT:-$tested}"
+# The commit of @env is checked against its sha256 here, the full hash of another one
+# vouches for its content.
+commit="$QOL_COMMIT"
 if [[ ! $commit =~ ^[0-9a-f]{40}$ ]]; then
     echo 'QOL_COMMIT is the full hash of a commit.' >&2
     exit 1
@@ -32,7 +30,7 @@ case "$(sha256sum "${D2_DIR}/D2gfx.dll" 2>/dev/null | cut -d ' ' -f 1)" in
 esac
 if [[ ! -f $tarball ]]; then
     fetch -o "${tarball}.part" "https://codeload.github.com/whipowill/d2-plugy-qol/tar.gz/${commit}"
-    if [[ $commit == "$tested" ]]; then
+    if grep -qxF "# @env QOL_COMMIT=${commit}" "$0"; then
         echo "1191723c05cefd40e60d876c3b10a35e0ea09211062120253bbd2eecbd8ac0a2  ${tarball}.part" | sha256sum -c --quiet
     fi
     mv -f "${tarball}.part" "$tarball"
@@ -41,4 +39,4 @@ tar -xzf "$tarball" -C "$D2_DIR" --strip-components=2 --exclude='*/Diablo II/Bac
     "d2-plugy-qol-${commit}/Diablo II"
 # The game opens patch_d2.mpq, and beside it Wine ignores the pack's Patch_D2.mpq.
 [[ ! -f ${D2_DIR}/Patch_D2.mpq ]] || mv -f "${D2_DIR}/Patch_D2.mpq" "${D2_DIR}/patch_d2.mpq"
-echo 'Change its settings in qol.ini and PlugY.ini.'
+echo 'Settings: qol.ini and PlugY.ini in the game folder'

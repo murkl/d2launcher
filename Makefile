@@ -30,6 +30,7 @@ install:
 	install -Dm755 src/d2launcher -t "$(share)/d2launcher"
 	install -Dm644 src/d2launcher.desktop src/d2launcher.svg LICENSE -t "$(share)/d2launcher"
 	install -Dm644 src/tweaks/*.sh -t "$(share)/d2launcher/tweaks"
+	install -Dm644 src/tweaks/fixes/fixes.csv src/tweaks/fixes/*.tar.gz -t "$(share)/d2launcher/tweaks/fixes"
 	$(if $(VERSION),sed -i "s/^VERSION='{{VERSION}}'$$/VERSION='$(VERSION)'/" "$(share)/d2launcher/d2launcher")
 	install -d "$(DESTDIR)$(PREFIX)/bin"
 	ln -sf "$(PREFIX)/share/d2launcher/d2launcher" "$(DESTDIR)$(PREFIX)/bin/d2launcher"

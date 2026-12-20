@@ -19,14 +19,14 @@
 ## Features
 
 - Set up by choosing one folder
-- Launch options as in Steam
+- Game options, variables and wrappers such as GameMode
 - Sharp graphics from the first start
-- Tweaks for D2GL, cnc-ddraw, D2MXLUtils, D2Stats, PlugY and the QOL Mod Pack, started with the game
+- Tweaks for D2GL, cnc-ddraw, D2MXLUtils, D2Stats, Offline Tools, PlugY and the QOL Mod Pack
 - Diablo II with or without Median XL
 - Checked Median XL updates that keep changed files
 - Choice of recent Median XL versions
 - Reset of the game folder
-- Export and import of the saves
+- Automatic backups of the saves, with restore, export and import
 - Own Wine, no 32-bit libraries
 - Choice of Wine and tweak versions
 - Runs on x86_64 distributions with glibc and the Steam Deck
