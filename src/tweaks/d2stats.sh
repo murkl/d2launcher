@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
+
 # @name D2Stats
 # @description Shows character stats and notifies of item drops.
 # @game median-xl
-# @wrapper d2stats/d2stats.sh
-# @env D2STATS_VERSION=5.1.1
 # @conflicts d2mxlutils
+# @wrapper d2stats.sh
+# @env D2STATS_VERSION=5.1.1
+# @download d2stats.zip 96d6db6925a1ed9be482603c020b874b127d057c0e893e9b0e5ddda65a178159 https://github.com/azadix/D2Stats/releases/download/$D2STATS_VERSION/D2Stats.zip
+# @download AutoIt3.exe 8498900e57a490404e7ec4d8159bee29aed5852ae88bd484141780eaadb727bb https://raw.githubusercontent.com/azadix/D2Stats/fc576d1b49e7e79864bc9959bdc64884ba2deed3/vendor/AutoIt3.exe
+# @download dxvk.tar.gz 18798917339c189a6b310f7f72a52fb85bbffc3b2c947b7934b5d271e522405c https://github.com/doitsujin/dxvk/releases/download/v3.2.1/dxvk-3.2.1.tar.gz
+
 set -euo pipefail
 
-# With arguments, as @wrapper calls the copy in the game folder, it
+# With arguments, as @wrapper calls it in the game folder, it
 # starts D2Stats once and then the game, with the Wine that stands before Game.exe.
 if (($#)); then
-    here="$(dirname "$(readlink -f "$0")")"
+    here="${PWD}/d2stats"
     wine=''
     for word in "$@"; do
         [[ $word != Game.exe ]] || break
@@ -24,65 +29,24 @@ if (($#)); then
         "$wine" reg add 'HKCU\Software\Wine\AppDefaults\D2Stats.exe\X11 Driver' /v UseTakeFocus /d N /f ||
             echo "Focus setting failed with status $?"
         WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+${WINEDLLOVERRIDES};}d3d11,dxgi=n,b" "$wine" D2Stats.exe &
-        "$wine" AutoIt3.exe front.au3 || echo "D2Stats did not open, status $?"
+        # front.au3 is a fix, which tweak_fixes leaves out.
+        [[ ! -f front.au3 ]] || "$wine" AutoIt3.exe front.au3 || echo "D2Stats did not open, status $?"
     ) </dev/null >"${here}/d2stats.log" 2>&1 &
     exec "$@"
-fi
-
-fetch() {
-    curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --connect-timeout 10 \
-        --speed-limit 1024 --speed-time 60 "$@"
-}
-
-# The release of @env is checked against its sha256 here, another one against the sha256
-# it lists.
-version="$D2STATS_VERSION"
-if [[ ! $version =~ ^[A-Za-z0-9._-]+$ ]]; then
-    echo "D2STATS_VERSION=${version} is no release." >&2
-    exit 1
-fi
-zip="${D2_CACHE}/d2stats-${version}.zip"
-if [[ ! -f $zip ]]; then
-    if grep -qxF "# @env D2STATS_VERSION=${version}" "$0"; then
-        sum=96d6db6925a1ed9be482603c020b874b127d057c0e893e9b0e5ddda65a178159
-    else
-        sum="$(fetch "https://api.github.com/repos/azadix/D2Stats/releases/tags/${version}" |
-            jq -er '.assets[] | select(.name == "D2Stats.zip") | .digest | ltrimstr("sha256:")')"
-    fi
-    fetch -o "${zip}.part" "https://github.com/azadix/D2Stats/releases/download/${version}/D2Stats.zip"
-    echo "${sum}  ${zip}.part" | sha256sum -c --quiet
-    mv -f "${zip}.part" "$zip"
-fi
-
-# The AutoIt D2Stats is built with, from its sources. It runs unlock.au3.
-commit=fc576d1b49e7e79864bc9959bdc64884ba2deed3
-autoit="${D2_CACHE}/autoit3-${commit}.exe"
-if [[ ! -f $autoit ]]; then
-    fetch -o "${autoit}.part" "https://raw.githubusercontent.com/azadix/D2Stats/${commit}/vendor/AutoIt3.exe"
-    echo "8498900e57a490404e7ec4d8159bee29aed5852ae88bd484141780eaadb727bb  ${autoit}.part" | sha256sum -c --quiet
-    mv -f "${autoit}.part" "$autoit"
-fi
-
-# D2Stats holds back every key until its overlay is drawn. The Direct3D of Wine takes
-# over a second for that, DXVK a few milliseconds.
-dxvk=3.2.1
-tarball="${D2_CACHE}/dxvk-${dxvk}.tar.gz"
-if [[ ! -f $tarball ]]; then
-    fetch -o "${tarball}.part" "https://github.com/doitsujin/dxvk/releases/download/v${dxvk}/dxvk-${dxvk}.tar.gz"
-    echo "18798917339c189a6b310f7f72a52fb85bbffc3b2c947b7934b5d271e522405c  ${tarball}.part" | sha256sum -c --quiet
-    mv -f "${tarball}.part" "$tarball"
 fi
 
 dir="${D2_DIR}/d2stats"
 rm -rf "${dir}.part"
 mkdir -p "${dir}.part"
-unzip -q "$zip" -d "${dir}.part"
-tar -xzf "$tarball" -C "${dir}.part" --strip-components=2 "dxvk-${dxvk}/x32/d3d11.dll" "dxvk-${dxvk}/x32/dxgi.dll"
+unzip -q d2stats.zip -d "${dir}.part"
+# D2Stats holds back every key until its overlay is drawn. The Direct3D of Wine takes
+# over a second for that, DXVK a few milliseconds.
+tar -xzf dxvk.tar.gz -C "${dir}.part" --strip-components=2 --wildcards '*/x32/d3d11.dll' '*/x32/dxgi.dll'
 # Waiting for the display holds back the keys too, about a second each while the game
 # covers D2Stats: the desktop hardly draws a window nobody sees.
 echo 'dxgi.syncInterval = 0' >"${dir}.part/dxvk.conf"
-install -m 644 "$autoit" "${dir}.part/AutoIt3.exe"
-install -m 755 "$0" "${dir}.part/d2stats.sh"
+# The AutoIt D2Stats is built with, from its sources. It runs unlock.au3 and front.au3.
+install -m 644 AutoIt3.exe "${dir}.part/AutoIt3.exe"
 # D2Stats brings its sounds as wav for Linux, its default is mp3.
 printf '[General]\r\nuse-wav=1\r\n' >"${dir}.part/D2Stats.exe.ini"
 # Game.exe denies every program access to itself, and Wine lets no privilege past
@@ -115,38 +79,6 @@ If @error Or Not $list[0] Then Exit 4
 Local $set = DllCall("advapi32.dll", "bool", "SetKernelObjectSecurity", _
 		"handle", $game[0], "dword", $DACL_SECURITY_INFORMATION, "ptr", $list[3])
 If @error Or Not $set[0] Then Exit 5
-EOF
-# D2Stats opens in front of the running game and takes the focus more than once, so
-# the game has to keep it for two seconds. Wine sends the mouse to the top window of
-# its own stacking, which Xwayland leaves stale (Wine bug 61045), so the window in
-# front goes on top.
-cat >"${dir}.part/front.au3" <<'EOF'
-#NoTrayIcon
-Opt("MustDeclareVars", 1)
-
-Local Const $SWP_KEEP = BitOR(0x1, 0x2, 0x10) ; SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE
-Local $start = TimerInit()
-While Not BitAND(WinGetState("[CLASS:D2StatsMain]"), 2)
-	If TimerDiff($start) > 30000 Then Exit 2
-	Sleep(50)
-WEnd
-Local $since = TimerInit()
-While TimerDiff($since) < 2000 And TimerDiff($start) < 40000
-	If Not WinActive("[CLASS:Diablo II]") Then
-		WinActivate("[CLASS:Diablo II]")
-		$since = TimerInit()
-	EndIf
-	Sleep(50)
-WEnd
-Local $game = WinGetHandle("[CLASS:Diablo II]"), $stats = WinGetHandle("[CLASS:D2StatsMain]"), $last = 0, $front
-While WinExists($game)
-	$front = DllCall("user32.dll", "hwnd", "GetForegroundWindow")[0]
-	If $front <> $last And ($front = $game Or $front = $stats) Then
-		DllCall("user32.dll", "bool", "SetWindowPos", "hwnd", $front, "hwnd", 0, "int", 0, "int", 0, "int", 0, "int", 0, "uint", $SWP_KEEP)
-	EndIf
-	$last = $front
-	Sleep(100)
-WEnd
 EOF
 # A reinstall keeps the settings, the notifier rules and the sounds.
 for item in D2Stats.exe.ini NotifierRules Sounds; do

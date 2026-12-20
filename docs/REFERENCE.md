@@ -28,7 +28,7 @@ Two terms appear throughout:
 
 ## Language and Font
 
-Median XL loads a translation and another font from the game folder `~/.d2launcher/bin/diablo2`:
+Median XL loads a translation and another font from the game folder `~/.d2launcher/diablo2`:
 
 | File | Takes effect |
 | --- | --- |
@@ -50,7 +50,7 @@ Set `median_xl=false` in **Settings › Configuration** to play without Median X
 
 ## Tweaks
 
-A tweak is a script that changes the game folder. The menu names its game, and one for the other game than `median_xl` chooses does not run. **Ok** shows what a tweak does. **Install** and **Reinstall** show its script first, then run it. An installed tweak starts with the game. An update of D2Launcher leaves it as it is. Where its script changed, the menu shows **update available**, then **Reinstall** installs the new one and leaves a disabled tweak disabled. D2Launcher brings seven:
+A tweak is a script that changes the game folder. The menu names its game, and one for the other game than `median_xl` chooses does not run. **Ok** shows what a tweak does. **Install** and **Reinstall** show its script first, then run it. An installed tweak starts with the game. An update of D2Launcher leaves it as it is. Where its script or its [fixes](#fixes) changed, the menu shows **update available**, then **Reinstall** installs the new one and leaves a disabled tweak disabled. D2Launcher brings seven:
 
 | Tweak | Installs | Settings |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ A tweak is a script that changes the game folder. The menu names its game, and o
 | D2MXLUtils | Drop notifier for Median XL | Its own window, which also updates it |
 | D2Stats | Character stats and drop notifier for Median XL | Its own window, `D2Stats.exe.ini` |
 | Offline Tools | Editor for offline characters, items and stashes of Median XL | **Tweaks › Offline Tools › Open** starts it |
-| PlugY | PlugY 14.03 with a shared stash, for Diablo II alone | `PlugY.ini` |
+| PlugY | PlugY with a shared stash, for Diablo II alone | `PlugY.ini` |
 | QOL Mod Pack | Will Scarlet's QOL Mod Pack with PlugY and D2GL, for Diablo II 1.13d alone | `qol.ini`, `PlugY.ini` |
 
 ### Installation
@@ -70,7 +70,7 @@ A tweak is a script that changes the game folder. The menu names its game, and o
 - D2Stats lifts the memory protection of the running game, which it needs under Wine. Use it online at your own risk
 - Offline Tools do not start with the game. They back up each save they change beside it, as a `.bak` file with the date
 - D2MXLUtils needs permission to read the memory of the game. Without it, the tweak does not install and the game starts alone
-- On GNOME, the panels of D2MXLUtils need Python to take keys and clicks, such as the item search with Alt+F
+- On GNOME, the panels of D2MXLUtils need a [fix](#fixes) and Python to take keys and clicks, such as the item search with Alt+F
 - **Settings › Reset Game Folder** removes all tweaks
 
 Most distributions let a program read only the memory of programs it started itself. D2MXLUtils needs this limit off. Turn it off for all programs of the user until the next reboot:
@@ -131,43 +131,55 @@ The QOL Mod Pack plays in a widescreen resolution already. The other tweaks leav
 
 ### Versions
 
-A tweak installs a tested version. Set another in **Settings › Configuration**, one line per tweak, then install the tweak again:
+A tweak installs a tested version, which its script names under `@env`. Set another in **Settings › Configuration**, such as `tweak_env=D2GL_VERSION=v1.3.2`, one line per variable, then install the tweak again:
 
-| Tweak | Line | Versions |
+| Tweak | Variable | Versions |
 | --- | --- | --- |
-| cnc-ddraw | `tweak_env=CNC_DDRAW_VERSION=v7.1.0.0` | [Releases](https://github.com/FunkyFr3sh/cnc-ddraw/releases) |
-| D2GL | `tweak_env=D2GL_VERSION=v1.3.3` | [Releases](https://github.com/bayaraa/d2gl/releases) |
-| D2MXLUtils | `tweak_env=D2MXLUTILS_VERSION=v1.27.8` | [Releases](https://github.com/synonymouse/D2MXLUtils/releases) |
-| D2Stats | `tweak_env=D2STATS_VERSION=5.1.1` | [Releases](https://github.com/azadix/D2Stats/releases) |
-| Offline Tools | `tweak_env=OFFLINE_TOOLS_VERSION=0.6.6` | [Releases](https://github.com/kambala-decapitator/MedianXLOfflineTools/releases) from 0.6.6 |
-| Offline Tools, game data | `tweak_env=OFFLINE_TOOLS_DATA=2.14.6` | `sigma-<version>.zip` of the release above |
-| QOL Mod Pack | `tweak_env=QOL_COMMIT=<full hash>` | [Commits](https://github.com/whipowill/d2-plugy-qol/commits/master) |
+| cnc-ddraw | `CNC_DDRAW_VERSION` | [Releases](https://github.com/FunkyFr3sh/cnc-ddraw/releases) |
+| D2GL | `D2GL_VERSION` | [Releases](https://github.com/bayaraa/d2gl/releases) |
+| D2MXLUtils | `D2MXLUTILS_VERSION` | [Releases](https://github.com/synonymouse/D2MXLUtils/releases) |
+| D2Stats | `D2STATS_VERSION` | [Releases](https://github.com/azadix/D2Stats/releases) |
+| Offline Tools | `OFFLINE_TOOLS_VERSION` | [Releases](https://github.com/kambala-decapitator/MedianXLOfflineTools/releases) from 0.6.6 |
+| Offline Tools, game data | `OFFLINE_TOOLS_DATA` | `sigma-<version>.zip` of the release above |
+| QOL Mod Pack | `QOL_COMMIT` | Full hash of a [commit](https://github.com/whipowill/d2-plugy-qol/commits/master) |
+
+D2Launcher checks each download of the tested version against its sha256. Another version has none, and a message says so.
 
 ### Custom Tweaks
 
-A custom tweak is `~/.d2launcher/tweaks/<id>.sh`. It replaces a tweak of the same ID. Comments at its start describe it, one `# @key value` per line. Each key is optional:
+A custom tweak is `~/.d2launcher/tweaks/<id>.sh`. It replaces a tweak of the same ID. Comments at its start describe it, one `# @key value` per line, in any order. Each key is optional and stands once, unless it says one per line. A tweak with an unknown key or an invalid value cannot be installed, its page names the line:
 
 | Key | Example | Holds |
 | --- | --- | --- |
 | `@name` | `Tool` | Name the menu and the messages show, the ID by default |
 | `@description` | `Shows item drops.` | What it does, in one sentence |
 | `@game` | `median-xl` | `median-xl`, `diablo2` or `all`, the default |
-| `@wrapper` | `tool/tool.sh` | Program that starts the game |
-| `@options` | `-direct -txt` | Options of Diablo II it needs |
 | `@conflicts` | `d2stats` | ID of a tweak that does not start together with it. One per line. One of the two is enough |
-| `@provides` | `glide3x.dll` | File it brings. **Play** installs the tweak when `-3dfx` finds no `glide3x.dll`, a custom one first |
-| `@env` | `TOOL_VERSION=1.2` | Variable for the tweak with its default, such as the tested version. One per line |
+| `@provides` | `glide3x.dll` | File it brings. One per line. **Play** installs the tweak when `-3dfx` finds no `glide3x.dll`, a custom one first |
+| `@wrapper` | `tool/tool.sh` | Program that starts the game, `<id>.sh` for the tweak itself |
+| `@options` | `-direct -txt` | Options of Diablo II it needs, with their values |
 | `@open` | `tool/tool.exe` | Windows program the button **Open** starts |
 | `@settings` | `tool/config.exe` | Windows program the button **Settings** starts |
+| `@env` | `TOOL_VERSION=1.2` | Variable for the tweak with its default, such as the tested version. One per line |
+| `@download` | `tool.zip <sha256> https://example.org/$TOOL_VERSION/tool.zip` | File for the tweak: its name, its sha256 and its URL, with variables of `@env` as `$NAME`. One per line |
 
-Programs are named by their path in the game folder, one directly in it as `./tool.sh`. The program of `@wrapper` gets the command of the game as its arguments and runs it. The tweak itself runs in a folder of its own, with these variables:
+Programs are named by their path in the game folder, one directly in it as `./tool.sh`. The program of `@wrapper` gets the command of the game as its arguments and runs it in the game folder. A tweak that names itself there gets arguments only at the start of the game. The tweak itself runs in a folder of its own, which holds the files of `@download`, with these variables:
 
 | Variable | Holds |
 | --- | --- |
 | `D2_DIR` | The game folder |
 | `D2_CACHE` | A folder for downloads that stays between runs |
+| `D2_VERSION` | The version of Diablo II, such as `1.13d`, empty for an unknown one |
 | `WINE` | Wine that runs the game |
 | `WINEPREFIX` | Wine prefix of the game |
+
+The cache keeps the files of `@download`. D2Launcher checks the ones of the version under `@env` against their sha256 each time. A URL over `http` takes no variable.
+
+Write the sha256 of each `@download` into a tweak, also in place of a placeholder such as `x`:
+
+```sh
+d2launcher --checksums ~/.d2launcher/tweaks/tool.sh
+```
 
 A line `tweak_env=NAME=value` in the configuration replaces a variable of `@env` or adds another. What the tweak prints to standard output shows after **Install**, each line a paragraph:
 
@@ -181,11 +193,13 @@ A failure shows the step by hand, without one the end of all it printed.
 
 ### Fixes
 
-Fixed files replace those of a tweak, such as for a fix no release contains yet. **Install** and **Reinstall** put them in after the script. D2Launcher brings one:
+Fixes repair faults of a tool or the desktop, such as until a release contains the fix. They replace files of a tweak or add some. **Install** and **Reinstall** put them in after the script. D2Launcher brings three:
 
 | Tweak | Version | Fixes |
 | --- | --- | --- |
 | D2Stats | 5.1.1 | Notifications that stay on the screen, [pull request 37](https://github.com/azadix/D2Stats/pull/37) |
+| D2Stats | 5.1.1 | Focus and mouse that D2Stats takes from the game, [Wine bug 61045](https://bugs.winehq.org/show_bug.cgi?id=61045) |
+| D2MXLUtils | All | Panels that take no keys and clicks on GNOME, [pull request 26](https://github.com/synonymouse/D2MXLUtils/pull/26) |
 
 Set `tweak_fixes=false` in **Settings › Configuration** to leave out all fixes, custom ones too. **Reinstall** in a tweak then brings back its original files.
 
@@ -199,13 +213,13 @@ d2stats,5.1.1,d2stats/d2stats_ui.dll,ed320eab8604778c35cd20a3f491df8b75f2ca17990
 | Column | Holds |
 | --- | --- |
 | `tweak` | ID of the tweak |
-| `version` | Version of the tool, part of the name of the archive |
+| `version` | Version of the tool, part of the name of the folder or archive |
 | `file` | Path in the game folder, without a comma |
-| `original_sha256` | sha256 of the file the fix replaces |
+| `original_sha256` | sha256 of the file the fix replaces, empty for a file the tool lacks |
 | `source` | Link to the origin of the fix, optional |
 
-- The fixed files lie beside it in `<id>-<version>.tar.gz`, such as `d2stats-5.1.1.tar.gz`, without folders. Other files in it, such as licenses, stay out of the game folder
-- The sha256 decides which version fits. Without one, such as after an update of the tool, the tweak stays as installed. The log names the result
+- The fixed files lie beside it in the folder `<id>-<version>`, such as `d2stats-5.1.1`, or packed in `<id>-<version>.tar.gz`, both without folders inside. Both work the same, the folder comes first. Other files in it, such as licenses, stay out of the game folder
+- The sha256 decides which version fits. Where none fits, such as after an update of the tool, the tweak stays as installed. The log names the result
 - The files of a version go in together or not at all. Several originals of a file take a line each
 
 ## Saves
@@ -257,9 +271,9 @@ How D2Launcher updates depends on its installation:
 | `game_options` | empty | Extra options for Diablo II, such as `-ns` to turn off the sound |
 | `wine` | empty, the bundled Wine | Wine that runs the game, such as `/usr/bin/wine` |
 | `wine_version` | empty, the tested release | Release of [Kron4ek's Wine-Builds](https://github.com/Kron4ek/Wine-Builds/releases) for the bundled Wine, such as `11.23` |
-| `prefix` | `~/.d2launcher/wineprefix` | Wine prefix of the game, an absolute path |
+| `prefix` | `~/.d2launcher/wineprefix` | Wine prefix of the game, an absolute path outside `wine`, `diablo2` and `store` in `~/.d2launcher` |
 | `tweak_fixes` | `true` | [Fixes](#fixes) on top of the tweaks |
-| `tweak_env` | empty, the tested versions | Another version of a tweak, such as `tweak_env=D2GL_VERSION=v1.3.3`. One per line, [all tweaks](#versions) |
+| `tweak_env` | empty, the tested versions | Another version of a tweak, such as `tweak_env=D2GL_VERSION=v1.3.2`. One per line, [all tweaks](#versions) |
 
 ### Game Command
 
@@ -301,7 +315,7 @@ D2Launcher keeps Wine apart from the system:
 Each start writes `~/.d2launcher/logs/d2launcher.log`, the four starts before it stay as `d2launcher.log.1` to `.4`. A line holds the time, its source and what happened. The source is `launcher`, `wine`, `game` or `tweak`:
 
 ```
-2026-10-21 11:15:09  launcher  Starting gamemoderun /home/player/.d2launcher/bin/wine/bin/wine Game.exe -3dfx
+2026-10-21 11:15:09  launcher  Starting gamemoderun /home/player/.d2launcher/wine/bin/wine Game.exe -3dfx
 2026-10-21 11:15:10  game      0130:err:ole:CoMarshalInterface Failed to marshal the interface
 ```
 
@@ -313,14 +327,16 @@ Wine leaves out its fixme lines.
 | --- | --- |
 | `~/.d2launcher/d2launcher.conf` | The settings |
 | `~/.d2launcher/logs` | The logs of the last five starts |
-| `~/.d2launcher/bin/diablo2` | The game, with Median XL as `median_xl` sets it |
-| `~/.d2launcher/bin/wine` | The bundled Wine |
-| `~/.d2launcher/patches` | Diablo II and the stored Median XL versions, each file once |
+| `~/.d2launcher/diablo2` | The game, with Median XL as `median_xl` sets it |
+| `~/.d2launcher/diablo2/d2launcher` | The files of Diablo II and Median XL with their sha1, and the version of Median XL |
+| `~/.d2launcher/diablo2/d2launcher/installed-tweaks` | The installed tweaks, each with a list of the files it changed. A disabled one ends in `.disabled` |
+| `~/.d2launcher/wine` | The bundled Wine |
+| `~/.d2launcher/store` | Diablo II and the stored Median XL versions, each file once |
 | `~/.d2launcher/tweaks` | Custom tweaks and fixes |
 | `~/.d2launcher/wineprefix` | The Wine prefix with the saves |
 | `~/.d2launcher/backup/saves` | The backups of the saves |
 | `~/.d2launcher/backup` | The files Replace, Reset, Uninstall or a switch of `median_xl` set aside, each under its date |
-| `~/.cache/d2launcher/tweaks` | The downloads of the tweaks |
+| `~/.cache/d2launcher` | The downloads of the tweaks |
 | `~/.local/share/applications/d2launcher.local.desktop` | The menu entry of a copy unpacked by hand |
 
 ## Steam Deck
@@ -332,7 +348,7 @@ Wine leaves out its fixme lines.
 
 | Problem | Solution |
 | --- | --- |
-| Diablo II asks for its disc | Copy every `.mpq` of the discs into `~/.d2launcher/bin/diablo2` and name each in `keep` |
+| Diablo II asks for its disc | Copy every `.mpq` of the discs into `~/.d2launcher/diablo2` and name each in `keep` |
 | The game shows no picture | Install the OpenGL driver of the graphics card. The log names what Wine missed |
 | The Blizzard installer keeps **Agree** greyed out | Install Wine Gecko in the Wine that runs the installer |
 | The window is cut off in COSMIC | Float it with Super+G |

@@ -9,6 +9,7 @@ Every task runs through `make`.
 | `make deps` | Installs what the launcher needs, and the linter, on Arch Linux |
 | `make run` | Starts the launcher against a home in `dist/` |
 | `make lint` | Checks the scripts |
+| `make checksums TWEAKS=d2gl` | Writes the sha256 of the downloads into a tweak, without `TWEAKS` into all |
 | `make package VERSION=5.3.0` | Builds the AUR package and the release tarball for a tag |
 | `make publish` | Pushes the package to the AUR |
 | `make clean` | Deletes `dist/` |
@@ -21,13 +22,14 @@ Every change follows these rules.
 
 - Keep `VERSION='{{VERSION}}'` in `src/d2launcher`. `make install` stamps the version of a release
 - Change `WINE_TAG`, `WINE_SHA256` and `WINE_VERSION` in `src/d2launcher` together
-- Describe a tweak in `src/tweaks/` in its head, with the keys of **[➜ Custom Tweaks](REFERENCE.md#custom-tweaks)** it needs
+- Describe a tweak in `src/tweaks/` in its head, with the keys of **[➜ Custom Tweaks](REFERENCE.md#custom-tweaks)** it needs, in their order
 - Name the folder a tweak adds to the game folder in lowercase, without spaces. Files of the tool keep their names
 - Keep a tweak to itself. Name another one only under `@conflicts`, in both, the launcher acts on it
 - Give a tweak what it needs in the launcher through a key in its head. `src/d2launcher` names none, except to clean up after older releases
-- Pin each download of a tweak to a tested version with its sha256. Name the version under `@env`, which `tweak_env` replaces
-- Name a tweak from the `tweaks.db` of D2Launcher 4.x under `@replaces` in the one that stands in for it
-- List a fix no release contains in `src/tweaks/fixes/fixes.csv`, after **[➜ Fixes](REFERENCE.md#fixes)**, with all columns. Pack the files and their licenses with `tar --owner=0 --group=0 --numeric-owner`
+- Name each download of a tweak under `@download`, with its tested version under `@env`
+- Update a tool in three steps: change the version under `@env`, run `make checksums`, test the tweak
+- Put what repairs a fault of other software, and what the tool runs without, into `src/tweaks/fixes`, after **[➜ Fixes](REFERENCE.md#fixes)**. What the tool needs to run stays in the tweak
+- Fill all columns of `fixes.csv` but `original_sha256` for a new file, and add the licenses of foreign files to the folder
 - Keep a heading in `docs/REFERENCE.md` for each menu, its help button opens it
 
 ## Workflow
