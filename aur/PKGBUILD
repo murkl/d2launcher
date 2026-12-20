@@ -12,7 +12,7 @@ license=('MIT')
 # What the launcher runs, then what its Wine loads for the game: windows and
 # input, OpenGL, fonts and sound. No Wine of the system, no 32-bit library.
 depends=(
-    'bash' 'coreutils' 'curl' 'hicolor-icon-theme' 'jq' 'tar' 'unzip' 'util-linux' 'xz' 'zenity' 'zip'
+    'bash' 'coreutils' 'curl' 'diffutils' 'hicolor-icon-theme' 'jq' 'tar' 'unzip' 'util-linux' 'xz' 'zenity' 'zip'
     'fontconfig' 'freetype2' 'libgcc' 'libpulse' 'libx11' 'libxcursor' 'libxext' 'libxi' 'libxrandr'
     'opengl-driver' 'systemd-libs'
 )
