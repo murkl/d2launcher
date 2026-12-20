@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
+
 # @name cnc-ddraw
 # @description Draws the game with DirectDraw, for older graphics cards.
 # @game all
-# @options -ddraw
-# @env CNC_DDRAW_VERSION=v7.1.0.0
 # @conflicts d2gl
-# @replaces FunkyFr3sh/cnc-ddraw
+# @options -ddraw
 # @settings cnc-ddraw config.exe
+# @env CNC_DDRAW_VERSION=v7.1.0.0
+
 set -euo pipefail
 
 fetch() {

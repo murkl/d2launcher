@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
+
 # @name D2MXLUtils
 # @description Notifies of item drops.
 # @game median-xl
-# @wrapper d2launcher/installed-tweaks/d2mxlutils.sh
-# @env D2MXLUTILS_VERSION=v1.27.8
 # @conflicts d2stats
+# @wrapper d2mxlutils.sh
+# @env D2MXLUTILS_VERSION=v1.27.8
+
 # D2Stats hangs beside D2MXLUtils, which drops signals Wine sends to the game, and
 # both write their code to the same place in it. Remove @conflicts with a release of
 # https://github.com/synonymouse/D2MXLUtils/pull/24 and pull/25.
+
 set -euo pipefail
 
 # D2MXLUtils reads the game through ptrace, which Yama limits to parents.

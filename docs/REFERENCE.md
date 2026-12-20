@@ -145,22 +145,22 @@ A tweak installs a tested version. Set another in **Settings › Configuration**
 
 ### Custom Tweaks
 
-A custom tweak is `~/.d2launcher/tweaks/<id>.sh`. It replaces a tweak of the same ID. Comments at its start describe it, one `# @key value` per line. Each key is optional:
+A custom tweak is `~/.d2launcher/tweaks/<id>.sh`. It replaces a tweak of the same ID. Comments at its start describe it, one `# @key value` per line, in any order. Each key is optional and stands once, unless it says one per line. A tweak with an unknown key or an invalid value cannot be installed, its page names the line:
 
 | Key | Example | Holds |
 | --- | --- | --- |
 | `@name` | `Tool` | Name the menu and the messages show, the ID by default |
 | `@description` | `Shows item drops.` | What it does, in one sentence |
 | `@game` | `median-xl` | `median-xl`, `diablo2` or `all`, the default |
-| `@wrapper` | `tool/tool.sh` | Program that starts the game |
-| `@options` | `-direct -txt` | Options of Diablo II it needs |
 | `@conflicts` | `d2stats` | ID of a tweak that does not start together with it. One per line. One of the two is enough |
-| `@provides` | `glide3x.dll` | File it brings. **Play** installs the tweak when `-3dfx` finds no `glide3x.dll`, a custom one first |
-| `@env` | `TOOL_VERSION=1.2` | Variable for the tweak with its default, such as the tested version. One per line |
+| `@provides` | `glide3x.dll` | File it brings. One per line. **Play** installs the tweak when `-3dfx` finds no `glide3x.dll`, a custom one first |
+| `@wrapper` | `tool/tool.sh` | Program that starts the game, `<id>.sh` for the tweak itself |
+| `@options` | `-direct -txt` | Options of Diablo II it needs, with their values |
 | `@open` | `tool/tool.exe` | Windows program the button **Open** starts |
 | `@settings` | `tool/config.exe` | Windows program the button **Settings** starts |
+| `@env` | `TOOL_VERSION=1.2` | Variable for the tweak with its default, such as the tested version. One per line |
 
-Programs are named by their path in the game folder, one directly in it as `./tool.sh`. The program of `@wrapper` gets the command of the game as its arguments and runs it in the game folder. A tweak can name its own script, `d2launcher/installed-tweaks/<id>.sh`, which gets arguments only at the start of the game. The tweak itself runs in a folder of its own, with these variables:
+Programs are named by their path in the game folder, one directly in it as `./tool.sh`. The program of `@wrapper` gets the command of the game as its arguments and runs it in the game folder. A tweak that names itself there gets arguments only at the start of the game. The tweak itself runs in a folder of its own, with these variables:
 
 | Variable | Holds |
 | --- | --- |

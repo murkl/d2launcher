@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
+
 # @name D2GL
 # @description Draws the game with OpenGL and adds shaders.
 # @game diablo2
-# @options -3dfx
-# @provides glide3x.dll
-# @env D2GL_VERSION=v1.3.3
 # @conflicts cnc-ddraw
-# @replaces GavinK88/d2gl-mxl-1.0
+# @provides glide3x.dll
+# @options -3dfx
+# @env D2GL_VERSION=v1.3.3
+
 set -euo pipefail
 
 fetch() {

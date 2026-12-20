@@ -859,8 +859,10 @@ game_start() {
     done < <(split_options "${game_options[@]}")
     for file in "${game}"/d2launcher/installed-tweaks/*.sh; do
         read -r program <<<"$(tweak_meta "$file" wrapper)"
+        # The name of its own script means the installed copy.
+        [[ $program != "${file##*/}" ]] || program="d2launcher/installed-tweaks/${program}"
         if [[ -n $program ]] && ! (cd "$game" && command -v "$program") >/dev/null; then
-            log "Tweaks: $(basename "$file" .sh) left out, ${program} not found"
+            notify "$(tweak_name "$(basename "$file" .sh)") left out, ${program} not found"
             continue
         fi
         [[ -z $program ]] || programs+=("$program")
@@ -1410,7 +1412,7 @@ prune_store() {
 # one with a list of its files uninstalled, and the programs it names opened.
 tweaks_menu() {
     local -A path=() games=()
-    local name names title rows choice answer output status state actions buttons program needs reason update
+    local name names title rows choice answer output status state actions buttons program needs reason update mistake
     tweak_paths
     mapfile -t names < <(for name in "${!path[@]}"; do printf '%s\t%s\n' "$(tweak_name "$name")" "$name"; done | sort -f | cut -f 2)
     while true; do
@@ -1425,13 +1427,11 @@ tweaks_menu() {
         [[ -n $choice ]] || return 0
         title="$(tweak_name "$choice")"
         case ${games[$choice]} in
-        '' | all | "$(current_game)") needs='' ;;
+        "$(current_game)") needs='' ;;
         median-xl) needs=true reason='Not available without Median XL' ;;
         diablo2) needs=false reason='Not available with Median XL' ;;
-        *)
-            ui_error "$(esc "$title")$(alert_part 'Game unknown' "$(code @game) is $(code median-xl), $(code diablo2) or $(code all).")$(part 'Install script' "$(path_text "${path[$choice]}")")" --width=600
-            continue
-            ;;
+        # This game, all or a mistake.
+        *) needs='' ;;
         esac
         if [[ -n $needs ]]; then
             ui_ask "$(tweak_info "$choice" "${path[$choice]}")$(alert_part "$reason" "Change to $(code "median_xl=<b>${needs}</b>") in the configuration.")" \
@@ -1440,6 +1440,7 @@ tweaks_menu() {
         fi
         # zenity draws the way back, the OK button and the others, in this order.
         state="$(tweak_state "$choice")"
+        mistake="$(tweak_problem "${path[$choice]}")"
         actions=()
         # Each of the two buttons has the key of its name.
         for answer in Open Settings; do
@@ -1450,12 +1451,20 @@ tweaks_menu() {
         Enabled) actions+=(Disable) ;;
         Disabled) actions+=(Enable) ;;
         Installed) ;;
-        *) actions+=(Install) ;;
+        *) [[ -n $mistake ]] || actions+=(Install) ;;
         esac
-        [[ -z $state ]] || actions+=(Reinstall)
+        [[ -z $state || -n $mistake ]] || actions+=(Reinstall)
         [[ -z $state || ! -f ${game}/d2launcher/installed-tweaks/${choice}.list ]] || actions+=(Uninstall)
         update=''
-        ! tweak_outdated "$choice" "${path[$choice]}" || update="$(alert_part 'Update available' 'Reinstall the tweak.')"
+        if [[ -n $mistake ]]; then
+            update="$(alert_part 'Tweak invalid' "$(esc "$mistake")")"
+        elif tweak_outdated "$choice" "${path[$choice]}"; then
+            update="$(alert_part 'Update available' 'Reinstall the tweak.')"
+        fi
+        if ((${#actions[@]} == 0)); then
+            ui_error "$(esc "$title")${update}$(part 'Install script' "$(path_text "${path[$choice]}")")" --width=600
+            continue
+        fi
         buttons=("${actions[@]/#/--extra-button=}")
         buttons[0]="--ok-label=${actions[0]}"
         while true; do
@@ -1514,11 +1523,57 @@ tweak_ids() {
     ((${#path[@]} == 0)) || printf '%s\n' "${!path[@]}" | LC_ALL=C sort
 }
 
-# What the head of a tweak says under a key, one line each: "# @key value" in the
-# comments before the first code, nothing for a key left out or empty.
-# docs/REFERENCE.md#custom-tweaks lists the keys.
+# The head of a tweak: line, key and value of each "# @key value" in the comments before
+# the first code but set. Spacing and empty lines do not matter, as people write custom
+# tweaks by hand.
+tweak_head() {
+    local line n=0
+    while IFS= read -r line || [[ -n $line ]]; do
+        n=$((n + 1))
+        line="${line%"${line##*[![:space:]]}"}"
+        [[ $line =~ ^[[:blank:]]*(#|set[[:blank:]]|$) ]] || break
+        [[ ! $line =~ ^[[:blank:]]*#[[:blank:]]*@([^[:blank:]]+)[[:blank:]]*(.*)$ ]] ||
+            printf '%s %s %s\n' "$n" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+    done <"$1"
+}
+
+# Whether a key may stand more than once in a head.
+repeatable() {
+    [[ $1 == @(conflicts|provides|env) ]]
+}
+
+# What the head of a tweak says under a key, one line each, nothing for a key left out or
+# empty. docs/REFERENCE.md#custom-tweaks lists the keys.
 tweak_meta() {
-    sed -n -e '/^#/!q' -e 's/[[:space:]]*$//' -e "s/^# @$2  *\([^ ]\)/\1/p" "$1"
+    local n key value found=false
+    while read -r n key value; do
+        [[ $key == "$2" && -n $value ]] || continue
+        [[ $found == false ]] || repeatable "$key" || continue
+        printf '%s\n' "$value"
+        found=true
+    done < <(tweak_head "$1")
+}
+
+# The first mistake in the head of a tweak, with its line. Nothing for none.
+tweak_problem() {
+    local n key value text='' seen=' '
+    while read -r n key value; do
+        [[ -z $text ]] || continue
+        case $key in
+        name | description | wrapper | open | settings) ;;
+        game) [[ $value == @(|median-xl|diablo2|all) ]] || text='@game is median-xl, diablo2 or all.' ;;
+        conflicts) [[ $value != *[,[:blank:]]* ]] || text='@conflicts is one ID per line.' ;;
+        provides) [[ $value != *,* ]] || text='@provides is one file per line.' ;;
+        options) [[ $value == @(|-*) ]] || text='@options starts with -, such as -direct.' ;;
+        env) [[ -z $value || $value =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || text='@env is NAME=value, such as TOOL_VERSION=1.2.' ;;
+        *) text="unknown key @${key}. Keys: @name, @description, @game, @conflicts, @provides, @wrapper, @options, @open, @settings, @env." ;;
+        esac
+        if [[ -z $text && -n $value ]] && ! repeatable "$key"; then
+            [[ $seen != *" ${key} "* ]] || text="@${key} stands once."
+            seen+="${key} "
+        fi
+        [[ -z $text ]] || printf 'Line %s: %s' "$n" "$text"
+    done < <(tweak_head "$1")
 }
 
 # Whether the head of a tweak has the value given under a key.
@@ -1759,6 +1814,10 @@ provide_file() {
         own="${dir}/tweaks/${id}.sh"
         tweak_has "${path[$id]}" provides "$1" || { [[ -f $own ]] && tweak_has "$own" provides "$1"; } || continue
         title="$(tweak_name "$id")"
+        if [[ -n $(tweak_problem "${path[$id]}") ]]; then
+            notify "${title} left out, tweak invalid"
+            continue
+        fi
         run_tweak "$title" "${path[$id]}" || status=$?
         if ((status == 0)); then
             register_tweak "$id" "${path[$id]}"
@@ -1952,13 +2011,12 @@ tweak_job() {
     (
         cd "$2"
         local line variables=()
-        while IFS= read -r line; do
-            if [[ ! $line =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
-                echo "@env ${line}: a variable is NAME=value."
-                exit 1
-            fi
-            variables+=("$line")
-        done < <(tweak_meta "$1" env)
+        line="$(tweak_problem "$1")"
+        if [[ -n $line ]]; then
+            echo "$line"
+            exit 1
+        fi
+        mapfile -t variables < <(tweak_meta "$1" env)
         for line in "${tweak_env[@]}"; do
             [[ $line == *= && " ${variables[*]%%=*} " == *" ${line%=} "* ]] || variables+=("$line")
         done
@@ -2926,8 +2984,8 @@ set_setting() {
     mv -f "${file}.part" "$file"
 }
 
-# 4.x kept the tweaks in tweaks.db, between ###!> tweak_name lines. One that a tweak of
-# D2Launcher replaces goes, any other becomes a script of its own.
+# 4.x kept the tweaks in tweaks.db, between ###!> tweak_name lines. One that D2Launcher
+# brings itself goes, any other becomes a script of its own.
 migrate_tweaks() {
     local db="${home}/tweaks.db" name='' body='' line file
     [[ -f $db ]] || return 0
@@ -2953,12 +3011,9 @@ migrate_tweaks() {
 
 save_tweak() {
     local name="$1" file
-    [[ -n $name ]] || return 0
-    for file in "${dir}"/tweaks/*.sh; do
-        ! tweak_has "$file" replaces "$name" || return 0
-    done
+    [[ -n $name && $name != @(FunkyFr3sh/cnc-ddraw|GavinK88/d2gl-mxl-1.0) ]] || return 0
     file="${name//[^[:alnum:]._-]/_}"
-    printf '#!/usr/bin/env bash\n# @name %s\n# @description %s, from tweaks.db\n%s' "$name" "$name" "$2" >"${user_tweaks}/${file}.sh"
+    printf '#!/usr/bin/env bash\n\n# @name %s\n# @description %s, from tweaks.db\n\n%s' "$name" "$name" "$2" >"${user_tweaks}/${file}.sh"
     log "Tweaks: ${name} is now ${user_tweaks}/${file}.sh"
 }
 

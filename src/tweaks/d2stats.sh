@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
+
 # @name D2Stats
 # @description Shows character stats and notifies of item drops.
 # @game median-xl
-# @wrapper d2launcher/installed-tweaks/d2stats.sh
-# @env D2STATS_VERSION=5.1.1
 # @conflicts d2mxlutils
+# @wrapper d2stats.sh
+# @env D2STATS_VERSION=5.1.1
+
 set -euo pipefail
 
 # With arguments, as @wrapper calls it in the game folder, it

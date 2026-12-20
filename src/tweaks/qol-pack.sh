@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
+
 # @name QOL Mod Pack
 # @description Adds Will Scarlet's mods for 1.13d, with PlugY and D2GL.
 # @game diablo2
 # @options -direct -txt
 # @env QOL_COMMIT=b16211df1e5be2f3ca78ceaf8951e53bccd6dff2
+
 set -euo pipefail
 
 fetch() {

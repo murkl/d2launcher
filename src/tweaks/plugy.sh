@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
+
 # @name PlugY
 # @description Adds a shared and endless stash.
 # @game diablo2
+
 set -euo pipefail
 
 # plugy.free.fr serves no https, so each zip is checked against its sha256.

@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
+
 # @name Offline Tools
 # @description Edits offline characters, items and stashes.
 # @game median-xl
 # @open offline-tools/MedianXLOfflineTools.exe
 # @env OFFLINE_TOOLS_VERSION=0.6.6
 # @env OFFLINE_TOOLS_DATA=2.14.6
+
 set -euo pipefail
 
 fetch() {
