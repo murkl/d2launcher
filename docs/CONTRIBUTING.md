@@ -28,8 +28,8 @@ Every change follows these rules.
 - Give a tweak what it needs in the launcher through a key in its head. `src/d2launcher` names none, except to clean up after older releases
 - Name each download of a tweak under `@download`, with its tested version under `@env`
 - Update a tool in three steps: change the version under `@env`, run `make checksums`, test the tweak
-- Put what repairs a fault of other software, and what the tool runs without, into `src/tweaks/fixes`, after **[➜ Fixes](REFERENCE.md#fixes)**. What the tool needs to run stays in the tweak
-- Fill all columns of `fixes.csv` but `original_sha256` for a new file, and add the licenses of foreign files to the folder
+- Put the files a tweak brings into the folder `src/tweaks/<id>`, with the licenses of foreign ones
+- Give a workaround for a fault of other software a comment with its cause and the release that ends it
 - Keep a heading in `docs/REFERENCE.md` for each menu, its help button opens it
 
 ## Workflow

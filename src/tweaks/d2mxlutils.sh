@@ -38,12 +38,11 @@ start() {
         exec "$@"
     fi
     # Run in place, without FUSE, the AppImage stays where its updater replaces it.
-    # overlay.py is a fix, which tweak_fixes leaves out. The pipe closes with D2MXLUtils
-    # and ends it.
+    # The pipe closes with D2MXLUtils and ends overlay.py.
     BASH_ENV="${here}/apprun.sh" APPIMAGE_EXTRACT_AND_RUN=1 \
         flock -n "${here}/d2mxlutils.lock" "${here}/d2mxlutils.AppImage" \
         </dev/null >"${here}/d2mxlutils.log" 2>&1 \
-        3> >([[ ! -f ${here}/overlay.py ]] || exec python3 -I "${here}/overlay.py") &
+        3> >(exec python3 -I "${here}/overlay.py") &
     # D2MXLUtils takes addresses above 2 GiB for errors, so the game gets lower ones.
     # Remove with a release of https://github.com/synonymouse/D2MXLUtils/pull/20.
     exec setarch --addr-compat-layout "$@"
@@ -61,6 +60,10 @@ setup() {
     rm -rf "${dir}.part"
     mkdir -p "${dir}.part"
     install -m 755 d2mxlutils.AppImage "${dir}.part/d2mxlutils.AppImage"
+    # On GNOME the panels of D2MXLUtils take no keys and clicks without it. The keys come with
+    # a release of https://github.com/synonymouse/D2MXLUtils/pull/26, the clicks with a fix
+    # in GNOME.
+    install -m 644 overlay.py "${dir}.part/overlay.py"
     # bash reads this before AppRun, the script that starts the unpacked AppImage, after
     # an update of D2MXLUtils too. The program gets the name Proton gives the windows of
     # the game, so the desktop shows them all as one app.
@@ -73,7 +76,7 @@ EOF
     rm -rf "$dir"
     mv "${dir}.part" "$dir"
     if [[ ${XDG_CURRENT_DESKTOP:-} == *GNOME* ]] && ! command -v python3 >/dev/null; then
-        echo '! Python required: The fix for the panels of D2MXLUtils on GNOME does not run without it.'
+        echo '! Python required: The panels of D2MXLUtils take no keys and clicks on GNOME without it.'
     fi
     if ! ptrace_permanent; then
         echo '! Required after each reboot: Allow D2MXLUtils to read the game:'
