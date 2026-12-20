@@ -1,10 +1,12 @@
 SHELL       := bash
 .SHELLFLAGS := -eu -o pipefail -c
 
-.PHONY: all deps run lint install uninstall package publish clean
+.PHONY: all deps run checksums lint install uninstall package publish clean
 
 # The tag a release builds.
 VERSION ?=
+# The IDs of the tweaks checksums updates, all by default.
+TWEAKS  ?= *
 PREFIX  ?= /usr/local
 
 share := $(DESTDIR)$(PREFIX)/share
@@ -21,6 +23,10 @@ run:
 	HOME="$(CURDIR)/dist/home" XDG_CACHE_HOME="$(CURDIR)/dist/home/.cache" \
 		XDG_DATA_HOME="$(CURDIR)/dist/home/.local/share" src/d2launcher
 
+# The sha256 of each download of the tweaks, after a change of a version.
+checksums:
+	src/d2launcher --checksums $(TWEAKS:%=src/tweaks/%.sh)
+
 lint:
 	shellcheck src/d2launcher src/tweaks/*.sh aur/*.sh
 
@@ -29,8 +35,8 @@ lint:
 install:
 	install -Dm755 src/d2launcher -t "$(share)/d2launcher"
 	install -Dm644 src/d2launcher.desktop src/d2launcher.svg LICENSE -t "$(share)/d2launcher"
-	install -Dm644 src/tweaks/*.sh -t "$(share)/d2launcher/tweaks"
-	install -Dm644 src/tweaks/fixes/fixes.csv src/tweaks/fixes/*.tar.gz -t "$(share)/d2launcher/tweaks/fixes"
+	cp -R src/tweaks "$(share)/d2launcher/"
+	chmod -R u=rwX,go=rX "$(share)/d2launcher/tweaks"
 	$(if $(VERSION),sed -i "s/^VERSION='{{VERSION}}'$$/VERSION='$(VERSION)'/" "$(share)/d2launcher/d2launcher")
 	install -d "$(DESTDIR)$(PREFIX)/bin"
 	ln -sf "$(PREFIX)/share/d2launcher/d2launcher" "$(DESTDIR)$(PREFIX)/bin/d2launcher"

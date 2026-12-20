@@ -254,7 +254,7 @@ read_settings() {
                 return 1
             fi
             case ${value%%=*} in
-            D2_DIR | D2_CACHE | WINE | WINEPREFIX)
+            D2_DIR | D2_CACHE | D2_VERSION | WINE | WINEPREFIX)
                 problem="Line ${n}: ${value%%=*} is set by D2Launcher."
                 return 1
                 ;;
@@ -1539,7 +1539,7 @@ tweak_head() {
 
 # Whether a key may stand more than once in a head.
 repeatable() {
-    [[ $1 == @(conflicts|provides|env) ]]
+    [[ $1 == @(conflicts|provides|env|download) ]]
 }
 
 # What the head of a tweak says under a key, one line each, nothing for a key left out or
@@ -1566,7 +1566,14 @@ tweak_problem() {
         provides) [[ $value != *,* ]] || text='@provides is one file per line.' ;;
         options) [[ $value == @(|-*) ]] || text='@options starts with -, such as -direct.' ;;
         env) [[ -z $value || $value =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || text='@env is NAME=value, such as TOOL_VERSION=1.2.' ;;
-        *) text="unknown key @${key}. Keys: @name, @description, @game, @conflicts, @provides, @wrapper, @options, @open, @settings, @env." ;;
+        download)
+            if [[ -n $value && ! $value =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\ [0-9a-f]{64}\ https?://[^[:blank:]]+$ ]]; then
+                text='@download is a file name, its sha256 and its URL.'
+            elif [[ $value == *' http://'*\$* ]]; then
+                text='@download over http takes no variable.'
+            fi
+            ;;
+        *) text="unknown key @${key}. Keys: @name, @description, @game, @conflicts, @provides, @wrapper, @options, @open, @settings, @env, @download." ;;
         esac
         if [[ -z $text && -n $value ]] && ! repeatable "$key"; then
             [[ $seen != *" ${key} "* ]] || text="@${key} stands once."
@@ -1725,11 +1732,14 @@ tweak_state() {
     fi
 }
 
-# Whether an installed tweak differs from its script, as after an update of D2Launcher.
+# Whether an installed tweak differs from its script or its fixes, as after an update of
+# D2Launcher or a change of tweak_fixes.
 tweak_outdated() {
-    local file="${game}/d2launcher/installed-tweaks/$1.sh"
+    local state="${game}/d2launcher/installed-tweaks" file
+    file="${state}/$1.sh"
     [[ -f $file ]] || file+=.disabled
-    [[ -f $file ]] && ! cmp -s "$file" "$2"
+    [[ -f $file ]] || return 1
+    ! cmp -s "$file" "$2" || [[ "$(cat "${state}/$1.fixes" 2>/dev/null)" != "$(fixes_sums "$1")" ]]
 }
 
 # Runs a tweak, its name and its script given, in a folder of its own. It finds the
@@ -1738,12 +1748,18 @@ tweak_outdated() {
 # tweak.message, or as tweak.out when it failed. What it changed is recorded after
 # a failure or Cancel too.
 run_tweak() {
-    local work="${run}/tweak" name="${2##*/}" status=0
+    local work="${run}/tweak" name="${2##*/}" status=0 fixes
     rm -rf "$work"
     mkdir -p "$work"
     game_state >"${run}/before" || return 1
     ui_progress "Installing $1" tweak_job "$2" "$work" "${name%.sh}" || status=$?
     record_tweak "${name%.sh}" || return 1
+    if ((status == 0)); then
+        fixes="${game}/d2launcher/installed-tweaks/${name%.sh}.fixes"
+        mkdir -p "${fixes%/*}"
+        fixes_sums "${name%.sh}" >"$fixes"
+        [[ -s $fixes ]] || rm "$fixes"
+    fi
     return "$status"
 }
 
@@ -1944,56 +1960,89 @@ remove_tweak() {
         [[ $name != */ || ! -d $name ]] || find "$name" -depth -type d -empty -delete
     done <"${state}/$1.list"
     rm -f "${state}/$1.sh" "${state}/$1.sh.disabled"
-    rm -f "${state}/$1.list"
+    rm -f "${state}/$1.list" "${state}/$1.fixes"
+}
+
+# The folders with fixes, the custom one first.
+fixes_folders() {
+    local folder
+    for folder in "${user_tweaks}/fixes" "${dir}/tweaks/fixes"; do
+        [[ ! -f ${folder}/fixes.csv ]] || printf '%s\n' "$folder"
+    done
+}
+
+# The sha256 of each line and file of the fixes for a tweak, nothing for none.
+fixes_sums() {
+    local folder line version file
+    [[ $tweak_fixes == true ]] || return 0
+    while IFS= read -r folder; do
+        while IFS= read -r line || [[ -n $line ]]; do
+            [[ $line == "$1",* ]] || continue
+            sha256sum <<<"$line"
+            IFS=, read -r _ version _ <<<"$line"
+            for file in "${folder}/$1-${version}"/* "${folder}/$1-${version}.tar.gz"; do
+                [[ ! -f $file ]] || sha256sum <"$file"
+            done
+        done <"${folder}/fixes.csv"
+    done < <(fixes_folders)
 }
 
 # Puts fixed files over those a tweak installed. fixes.csv names the originals they
-# replace, and <tweak>-<version>.tar.gz beside it holds the fixed ones. The first version
-# whose files all fit goes in whole, the custom ones before those D2Launcher brings.
-# None fits a newer release, such as one with the fix in it, which stays as installed.
+# replace, none for a file the tool lacks. The fixed ones lie beside it, in the folder
+# <tweak>-<version> or packed as <tweak>-<version>.tar.gz. The first version whose files
+# all fit goes in whole. None fits a newer release, such as one with the fix in it, which
+# stays as installed.
 apply_fixes() {
-    local folder n tweak version sum name key new="$2/fixes" files versions tried=''
+    local folder line n tweak version sum name key from new="$2/fixes" files versions tried=''
     local -A sums
     if [[ $tweak_fixes == false ]]; then
         echo 'Fixes left out, tweak_fixes=false'
         return 0
     fi
-    for folder in "${user_tweaks}/fixes" "${dir}/tweaks/fixes"; do
-        [[ -f ${folder}/fixes.csv ]] || continue
+    while IFS= read -r folder; do
         n=0
         versions=()
         sums=()
-        while IFS=, read -r tweak version name sum _ || [[ -n $tweak ]]; do
+        while IFS= read -r line || [[ -n $line ]]; do
             n=$((n + 1))
+            IFS=, read -r tweak version name sum _ <<<"$line"
             [[ -n $tweak && $sum != original_sha256 ]] || continue
-            if [[ -z $version || -z $name || ! $sum =~ ^[0-9a-f]{64}$ ]]; then
-                echo "${folder}/fixes.csv, line ${n}: ${tweak},${version},${name},${sum}"
+            # The comma behind a left out sha256 has to be there.
+            if [[ -z $version || -z $name || $line != *,*,*,* || ! $sum =~ ^([0-9a-f]{64})?$ ]]; then
+                echo "${folder}/fixes.csv, line ${n}: ${line}"
                 return 1
             fi
             [[ $tweak == "$1" ]] || continue
             [[ " ${versions[*]} " == *" ${version} "* ]] || versions+=("$version")
-            sums["${version}/${name}"]+=" ${sum} "
+            sums["${version}/${name}"]+=" ${sum:-none} "
         done <"${folder}/fixes.csv"
         for version in "${versions[@]}"; do
             tried=1
             files=()
+            from="${folder}/$1-${version}"
             rm -rf "$new"
             mkdir "$new"
-            tar -xzf "${folder}/$1-${version}.tar.gz" --no-same-owner -C "$new"
+            if [[ -d $from ]]; then
+                cp -R "${from}/." "$new"
+            else
+                from+=.tar.gz
+                tar -xzf "$from" --no-same-owner -C "$new"
+            fi
             for key in "${!sums[@]}"; do
                 name="${key#"${version}/"}"
                 [[ $name != "$key" ]] || continue
                 if [[ ! -f ${new}/${name##*/} ]]; then
-                    echo "${folder}/$1-${version}.tar.gz: no ${name##*/}"
+                    echo "${from}: no ${name##*/}"
                     return 1
                 fi
-                [[ -f ${game}/${name} ]] || continue 2
                 ! cmp -s "${new}/${name##*/}" "${game}/${name}" || continue
-                sum="$(sha256sum <"${game}/${name}")"
+                sum=none
+                [[ ! -e ${game}/${name} ]] || sum="$(sha256sum <"${game}/${name}")"
                 [[ ${sums[$key]} == *" ${sum%% *} "* ]] || continue 2
                 files+=("$name")
             done
             for name in "${files[@]}"; do
+                mkdir -p "$(dirname "${game}/${name}")"
                 cp "${new}/${name##*/}" "${game}/${name}.part"
                 cmp "${new}/${name##*/}" "${game}/${name}.part"
                 mv -f "${game}/${name}.part" "${game}/${name}"
@@ -2001,12 +2050,88 @@ apply_fixes() {
             echo "Fixes for $1 ${version} from ${folder}"
             return 0
         done
-    done
+    done < <(fixes_folders)
     [[ -z $tried ]] || echo "No fixes for this version of $1"
 }
 
+# A URL with the values of the variables after it, versions all, in place of its $NAMEs.
+fill_url() {
+    local -A values=()
+    local rest="$1" url='' name line
+    for line in "${@:2}"; do values[${line%%=*}]="${line#*=}"; done
+    while [[ $rest =~ ^([^$]*)[$]([A-Za-z_][A-Za-z0-9_]*)(.*)$ ]]; do
+        url+="${BASH_REMATCH[1]}" name="${BASH_REMATCH[2]}" rest="${BASH_REMATCH[3]}"
+        if [[ ! ${values[$name]:-} =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "${name}=${values[$name]:-} is no version." >&2
+            return 1
+        fi
+        url+="${values[$name]}"
+    done
+    printf '%s' "${url}${rest}"
+}
+
+# A URL of a tweak into a file, bound to its protocol. Only a sha256 vouches for http.
+fetch_url() {
+    fetch --proto "=${1%%:*}" --proto-redir "=${1%%:*}" -o "$2" "$1"
+}
+
+# The files under @download in the folder of a tweak, with the variables given after it.
+# The cache keeps each by its URL. The sha256 counts for the URL of the tested version, in
+# the cache too. Another version has none, which the message of the tweak says.
+download() {
+    local tested template name sum url path
+    mapfile -t tested < <(tweak_meta "$1" env)
+    while read -r name sum template; do
+        url="$(fill_url "$template" "${@:2}")"
+        path="${url#*://}"
+        path="${cache}/${path//\//_}"
+        if [[ $url != "$(fill_url "$template" "${tested[@]}")" ]]; then
+            echo "Not verified: ${name} is not from the tested version."
+            sum=''
+        fi
+        if [[ ! -f $path ]] || ! matches "$sum" "$path" >/dev/null 2>&1; then
+            fetch_url "$url" "${path}.part"
+            matches "$sum" "${path}.part"
+            mv -f "${path}.part" "$path"
+        fi
+        cp --reflink=auto "$path" "$name"
+    done < <(tweak_meta "$1" download)
+}
+
+# Whether a file has the sha256 given, always without one.
+matches() {
+    [[ -z $1 ]] || printf '%s  %s\n' "$1" "$2" | LC_ALL=C sha256sum -c --quiet
+}
+
+# Downloads the files under @download of the tweaks given, a script each, and writes their
+# sha256 into the head. Runs after a change of a version or a URL.
+write_checksums() {
+    local file n key name old url sum env
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
+    for file; do
+        cp "$file" "${work}/tweak"
+        mapfile -t env < <(tweak_meta "$file" env)
+        while read -r n key name old url; do
+            [[ $key == download && -n $name ]] || continue
+            url="$(fill_url "$url" "${env[@]}")"
+            fetch_url "$url" "${work}/download"
+            sum="$(sha256sum <"${work}/download")"
+            sum="${sum%% *}"
+            if [[ $sum == "$old" ]]; then
+                echo "${file##*/}: ${name} unchanged"
+                continue
+            fi
+            echo "${file##*/}: ${name} ${sum}"
+            sed -Ei "${n}s/(@download[[:blank:]]+[^[:blank:]]+)[[:blank:]]+[^[:blank:]]+[[:blank:]]+/\1 ${sum} /" "${work}/tweak"
+        done < <(tweak_head "$file")
+        cmp -s "${work}/tweak" "$file" || cp "${work}/tweak" "$file"
+    done
+}
+
 # The variables of its head come before tweak_env and those of D2Launcher, as the last
-# one wins. An empty one of tweak_env leaves the one of the head. What a tweak prints goes into tweak.log and into the log. Its fixes come last.
+# one wins. An empty one of tweak_env leaves the one of the head. Its downloads come first,
+# its fixes last. What a tweak prints goes into tweak.log and into the log.
 tweak_job() {
     (
         cd "$2"
@@ -2020,8 +2145,11 @@ tweak_job() {
         for line in "${tweak_env[@]}"; do
             [[ $line == *= && " ${variables[*]%%=*} " == *" ${line%=} "* ]] || variables+=("$line")
         done
-        with_wine "${variables[@]}" D2_DIR="$game" D2_CACHE="$cache" WINE="$wine" \
-            WINEPREFIX="$prefix" bash "$1" > >(tee tweak.out)
+        {
+            download "$1" "${variables[@]}"
+            with_wine "${variables[@]}" D2_DIR="$game" D2_CACHE="$cache" D2_VERSION="$(d2_version)" WINE="$wine" \
+                WINEPREFIX="$prefix" bash "$1"
+        } > >(tee tweak.out)
         wait "$!"
         mv tweak.out tweak.message
         apply_fixes "$3" "$2"
@@ -3097,6 +3225,11 @@ only_one() {
     [[ ! -e $old ]] || flock -n "$old" rm -f "$old"
 }
 
+usage() {
+    echo 'usage: d2launcher [--version | --checksums <tweak.sh>...]' >&2
+    exit 2
+}
+
 main() {
     strict
     places
@@ -3105,10 +3238,14 @@ main() {
         version
         return 0
         ;;
+    --checksums)
+        (($# > 1)) || usage
+        write_checksums "${@:2}"
+        return 0
+        ;;
     '') ;;
     *)
-        echo 'usage: d2launcher [--version]' >&2
-        return 2
+        usage
         ;;
     esac
     icon_option=()

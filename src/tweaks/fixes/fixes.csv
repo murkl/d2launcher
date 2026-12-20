@@ -1,2 +1,4 @@
 tweak,version,file,original_sha256,source
 d2stats,5.1.1,d2stats/d2stats_ui.dll,ed320eab8604778c35cd20a3f491df8b75f2ca17990694526a0a837363261243,https://github.com/azadix/D2Stats/pull/37/commits/d898932
+d2stats,5.1.1,d2stats/front.au3,,https://bugs.winehq.org/show_bug.cgi?id=61045
+d2mxlutils,v1.27.8,d2mxlutils/overlay.py,,https://github.com/synonymouse/D2MXLUtils/pull/26
