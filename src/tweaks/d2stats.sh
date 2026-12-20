@@ -12,11 +12,10 @@
 
 set -euo pipefail
 
-# With arguments, as @wrapper calls it in the game folder, it
-# starts D2Stats once and then the game, with the Wine that stands before Game.exe.
-if (($#)); then
-    here="${PWD}/d2stats"
-    wine=''
+# Starts D2Stats once and then the game, in the game folder, with the Wine that stands
+# before Game.exe.
+start() {
+    local here="${PWD}/d2stats" wine='' word
     for word in "$@"; do
         [[ $word != Game.exe ]] || break
         wine="$word"
@@ -33,25 +32,27 @@ if (($#)); then
         [[ ! -f front.au3 ]] || "$wine" AutoIt3.exe front.au3 || echo "D2Stats did not open, status $?"
     ) </dev/null >"${here}/d2stats.log" 2>&1 &
     exec "$@"
-fi
+}
 
-dir="${D2_DIR}/d2stats"
-rm -rf "${dir}.part"
-mkdir -p "${dir}.part"
-unzip -q d2stats.zip -d "${dir}.part"
-# D2Stats holds back every key until its overlay is drawn. The Direct3D of Wine takes
-# over a second for that, DXVK a few milliseconds.
-tar -xzf dxvk.tar.gz -C "${dir}.part" --strip-components=2 --wildcards '*/x32/d3d11.dll' '*/x32/dxgi.dll'
-# Waiting for the display holds back the keys too, about a second each while the game
-# covers D2Stats: the desktop hardly draws a window nobody sees.
-echo 'dxgi.syncInterval = 0' >"${dir}.part/dxvk.conf"
-# The AutoIt D2Stats is built with, from its sources. It runs unlock.au3 and front.au3.
-install -m 644 AutoIt3.exe "${dir}.part/AutoIt3.exe"
-# D2Stats brings its sounds as wav for Linux, its default is mp3.
-printf '[General]\r\nuse-wav=1\r\n' >"${dir}.part/D2Stats.exe.ini"
-# Game.exe denies every program access to itself, and Wine lets no privilege past
-# that. Its owner may still replace the list, once the game window is there.
-cat >"${dir}.part/unlock.au3" <<'EOF'
+# Installs D2Stats into the game folder.
+setup() {
+    local dir="${D2_DIR}/d2stats" item
+    rm -rf "${dir}.part"
+    mkdir -p "${dir}.part"
+    unzip -q d2stats.zip -d "${dir}.part"
+    # D2Stats holds back every key until its overlay is drawn. The Direct3D of Wine takes
+    # over a second for that, DXVK a few milliseconds.
+    tar -xzf dxvk.tar.gz -C "${dir}.part" --strip-components=2 --wildcards '*/x32/d3d11.dll' '*/x32/dxgi.dll'
+    # Waiting for the display holds back the keys too, about a second each while the game
+    # covers D2Stats: the desktop hardly draws a window nobody sees.
+    echo 'dxgi.syncInterval = 0' >"${dir}.part/dxvk.conf"
+    # The AutoIt D2Stats is built with, from its sources. It runs unlock.au3 and front.au3.
+    install -m 644 AutoIt3.exe "${dir}.part/AutoIt3.exe"
+    # D2Stats brings its sounds as wav for Linux, its default is mp3.
+    printf '[General]\r\nuse-wav=1\r\n' >"${dir}.part/D2Stats.exe.ini"
+    # Game.exe denies every program access to itself, and Wine lets no privilege past
+    # that. Its owner may still replace the list, once the game window is there.
+    cat >"${dir}.part/unlock.au3" <<'EOF'
 #NoTrayIcon
 Opt("MustDeclareVars", 1)
 
@@ -80,9 +81,17 @@ Local $set = DllCall("advapi32.dll", "bool", "SetKernelObjectSecurity", _
 		"handle", $game[0], "dword", $DACL_SECURITY_INFORMATION, "ptr", $list[3])
 If @error Or Not $set[0] Then Exit 5
 EOF
-# A reinstall keeps the settings, the notifier rules and the sounds.
-for item in D2Stats.exe.ini NotifierRules Sounds; do
-    [[ ! -e ${dir}/${item} ]] || cp -RT "${dir}/${item}" "${dir}.part/${item}"
-done
-rm -rf "$dir"
-mv "${dir}.part" "$dir"
+    # A reinstall keeps the settings, the notifier rules and the sounds.
+    for item in D2Stats.exe.ini NotifierRules Sounds; do
+        [[ ! -e ${dir}/${item} ]] || cp -RT "${dir}/${item}" "${dir}.part/${item}"
+    done
+    rm -rf "$dir"
+    mv "${dir}.part" "$dir"
+}
+
+# The game starts through it with its command, the launcher installs it without arguments.
+if (($#)); then
+    start "$@"
+else
+    setup
+fi

@@ -29,10 +29,10 @@ ptrace_permanent() {
     [[ $value == 0 ]]
 }
 
-# With arguments, as @wrapper calls it in the game folder, it
-# starts D2MXLUtils once and then the game, the game alone where ptrace is limited.
-if (($#)); then
-    here="${PWD}/d2mxlutils"
+# Starts D2MXLUtils once and then the game, in the game folder, the game alone where
+# ptrace is limited.
+start() {
+    local here="${PWD}/d2mxlutils"
     if ! ptrace_allowed; then
         echo 'D2MXLUtils not started. It requires kernel.yama.ptrace_scope=0.' >&2
         exec "$@"
@@ -47,35 +47,45 @@ if (($#)); then
     # D2MXLUtils takes addresses above 2 GiB for errors, so the game gets lower ones.
     # Remove with a release of https://github.com/synonymouse/D2MXLUtils/pull/20.
     exec setarch --addr-compat-layout "$@"
-fi
+}
 
-if ! ptrace_allowed; then
-    echo '! Memory access required: Allow D2MXLUtils to read the game until the next reboot:'
-    echo '    sudo sysctl kernel.yama.ptrace_scope=0'
-    exit 1
-fi
-
-dir="${D2_DIR}/d2mxlutils"
-rm -rf "${dir}.part"
-mkdir -p "${dir}.part"
-install -m 755 d2mxlutils.AppImage "${dir}.part/d2mxlutils.AppImage"
-# bash reads this before AppRun, the script that starts the unpacked AppImage, after
-# an update of D2MXLUtils too. The program gets the name Proton gives the windows of
-# the game, so the desktop shows them all as one app.
-cat >"${dir}.part/apprun.sh" <<'EOF'
+# Installs D2MXLUtils into the game folder.
+setup() {
+    local dir
+    if ! ptrace_allowed; then
+        echo '! Memory access required: Allow D2MXLUtils to read the game until the next reboot:'
+        echo '    sudo sysctl kernel.yama.ptrace_scope=0'
+        exit 1
+    fi
+    dir="${D2_DIR}/d2mxlutils"
+    rm -rf "${dir}.part"
+    mkdir -p "${dir}.part"
+    install -m 755 d2mxlutils.AppImage "${dir}.part/d2mxlutils.AppImage"
+    # bash reads this before AppRun, the script that starts the unpacked AppImage, after
+    # an update of D2MXLUtils too. The program gets the name Proton gives the windows of
+    # the game, so the desktop shows them all as one app.
+    cat >"${dir}.part/apprun.sh" <<'EOF'
 if [[ ${0##*/} == AppRun ]]; then
     ln -sf d2mxlutils "${0%/*}/usr/bin/steam_app_${SteamAppId}"
     sed -i --follow-symlinks "s/^Exec=d2mxlutils$/Exec=steam_app_${SteamAppId}/" "${0%/*}"/*.desktop
 fi
 EOF
-rm -rf "$dir"
-mv "${dir}.part" "$dir"
-if [[ ${XDG_CURRENT_DESKTOP:-} == *GNOME* ]] && ! command -v python3 >/dev/null; then
-    echo '! Python required: The fix for the panels of D2MXLUtils on GNOME does not run without it.'
-fi
-if ! ptrace_permanent; then
-    echo '! Required after each reboot: Allow D2MXLUtils to read the game:'
-    echo '    sudo sysctl kernel.yama.ptrace_scope=0'
-    echo 'Or permanently: Any program of the user can then always read the memory of the others.'
-    echo "    echo 'kernel.yama.ptrace_scope=0' | sudo tee /etc/sysctl.d/99-d2mxlutils.conf"
+    rm -rf "$dir"
+    mv "${dir}.part" "$dir"
+    if [[ ${XDG_CURRENT_DESKTOP:-} == *GNOME* ]] && ! command -v python3 >/dev/null; then
+        echo '! Python required: The fix for the panels of D2MXLUtils on GNOME does not run without it.'
+    fi
+    if ! ptrace_permanent; then
+        echo '! Required after each reboot: Allow D2MXLUtils to read the game:'
+        echo '    sudo sysctl kernel.yama.ptrace_scope=0'
+        echo 'Or permanently: Any program of the user can then always read the memory of the others.'
+        echo "    echo 'kernel.yama.ptrace_scope=0' | sudo tee /etc/sysctl.d/99-d2mxlutils.conf"
+    fi
+}
+
+# The game starts through it with its command, the launcher installs it without arguments.
+if (($#)); then
+    start "$@"
+else
+    setup
 fi

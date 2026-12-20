@@ -47,9 +47,9 @@ Install the required packages:
 
 | Distribution | Command |
 | --- | --- |
-| Debian, Ubuntu, Linux Mint, Pop!_OS | `sudo apt install zenity curl jq zip unzip` |
-| Fedora | `sudo dnf install zenity curl jq zip unzip` |
-| openSUSE | `sudo zypper install zenity curl jq zip unzip` |
+| Debian, Ubuntu, Linux Mint, Pop!_OS | `sudo apt install zenity curl jq zip unzip diffutils` |
+| Fedora | `sudo dnf install zenity curl jq zip unzip diffutils` |
+| openSUSE | `sudo zypper install zenity curl jq zip unzip diffutils` |
 
 Download `d2launcher-<version>.tar.gz` from the newest **[➜ Release](https://github.com/murkl/d2launcher/releases/latest)**, unpack it into a permanent folder and start it:
 
