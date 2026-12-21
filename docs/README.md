@@ -18,16 +18,16 @@
 
 ## Features
 
-- Set up by choosing one folder
+- Setup from a single Diablo II folder
 - Game options, variables and wrappers such as GameMode
 - Sharp graphics from the first start
 - Tweaks for D2GL, cnc-ddraw, D2MXLUtils, D2Stats, Offline Tools, PlugY and the QOL Mod Pack
 - Diablo II with or without Median XL
-- Checked Median XL updates that keep changed files
+- Verified Median XL updates that keep changed files
 - Choice of recent Median XL versions
 - Reset of the game folder
 - Automatic backups of the saves, with restore, export and import
-- Own Wine, no 32-bit libraries
+- Bundled Wine, no 32-bit libraries needed
 - Choice of Wine and tweak versions
 - Runs on x86_64 distributions with glibc and the Steam Deck
 
@@ -65,7 +65,7 @@ The first start adds **Diablo II** to the app menu.
 
 ## First Start
 
-Needs internet and free space for twice the Diablo II folder plus 3.5 GB.
+Requires internet and free space of twice the Diablo II folder plus 3.5 GB.
 
 1. Copy the Diablo II folder to the computer, from Windows usually `C:\Program Files (x86)\Diablo II`
 2. Start **Diablo II** from the app menu and choose the folder. D2Launcher copies it and downloads Wine and Median XL

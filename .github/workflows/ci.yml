@@ -1,6 +1,6 @@
 # Pull requests and main pass the checks of a release.
 
-name: Lint
+name: CI
 
 on:
   push:

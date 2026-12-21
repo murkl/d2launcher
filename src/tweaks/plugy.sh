@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # @name PlugY
-# @description Adds a shared and endless stash.
+# @description Adds a shared stash with unlimited pages.
 # @game diablo2
 # @download plugy.zip 449ca7b84414ea8b48a54e1114e30795cdfbaeff6f41574c02395377c59b6741 http://plugy.free.fr/PlugY_The_Survival_Kit_v14.03.zip
 # @download patcher.zip 7a4ae9d0facb704b08befb54ef7c90d8a0b703a46bb6139adf35aa22e3a10e55 http://plugy.free.fr/PlugY_The_Survival_Kit_v14.03_D2FilePatcher.zip
