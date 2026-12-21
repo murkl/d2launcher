@@ -20,15 +20,13 @@
 
 - Setup from a single Diablo II folder
 - Game options, variables and wrappers such as GameMode
-- Sharp graphics from the first start
-- Tweaks for D2GL, cnc-ddraw, D2MXLUtils, D2Stats, Offline Tools, PlugY and the QOL Mod Pack
+- Sharp D2GL upscaling from the first start
+- Tweaks for cnc-ddraw, D2MXLUtils, D2Stats, Offline Tools, PlugY and the QOL Mod Pack
 - Diablo II with or without Median XL
 - Verified Median XL updates that keep changed files
-- Choice of recent Median XL versions
-- Reset of the game folder
 - Automatic backups of the saves, with restore, export and import
 - Bundled Wine, no 32-bit libraries needed
-- Choice of Wine and tweak versions
+- Choice of Median XL, Wine and tweak versions
 - Runs on x86_64 distributions with glibc and the Steam Deck
 
 ## Installation
@@ -51,23 +49,13 @@ Install the required packages:
 | Fedora | `sudo dnf install zenity curl jq zip unzip diffutils` |
 | openSUSE | `sudo zypper install zenity curl jq zip unzip diffutils` |
 
-Download `d2launcher-<version>.tar.gz` from the newest **[➜ Release](https://github.com/murkl/d2launcher/releases/latest)**, unpack it into a permanent folder and start it:
-
-```sh
-mkdir -p ~/Games
-tar -xzf ~/Downloads/d2launcher-*.tar.gz -C ~/Games
-~/Games/d2launcher-*/d2launcher
-```
-
-The first start adds **Diablo II** to the app menu.
+Download `d2launcher-<version>.tar.gz` from the newest **[➜ Release](https://github.com/murkl/d2launcher/releases/latest)**, unpack it into a permanent folder and start `d2launcher` in it. It adds **Diablo II** to the app menu.
 
 **Note:** _SteamOS brings the required packages. On the Steam Deck, unpack and start D2Launcher in Desktop Mode._
 
 ## First Start
 
-Requires internet and free space of twice the Diablo II folder plus 3.5 GB.
-
-1. Copy the Diablo II folder to the computer, from Windows usually `C:\Program Files (x86)\Diablo II`
+1. Copy the Diablo II folder to the computer
 2. Start **Diablo II** from the app menu and choose the folder. D2Launcher copies it and downloads Wine and Median XL
 3. Start the game with **Play**
 
