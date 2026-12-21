@@ -22,7 +22,7 @@ Two terms appear throughout:
 - An update downloads only changed files and checks each against the sha1 from the server
 - If an update touches a file that was changed since the last update, by a tweak or by hand, it lists the file. **Keep Mine** keeps it, **Replace** backs it up and replaces it
 - Files listed in `keep` are never listed, replaced or removed. Only a missing one is restored
-- **Median XL** lists the stored versions. **Install** installs the selected one, also the installed one again
+- **Median XL** lists the stored versions. **Install** installs the selected one, also the installed one again. After a switch, it offers the newest save backup of that version, as an update may change the saves
 - **Check for Updates** checks the server at any time. Without a stored version, **Install** does the same
 - The store keeps the three newest versions of each channel plus the installed one
 
@@ -213,7 +213,7 @@ Median XL and Diablo II keep their saves in different places:
 
 - **Play** backs up changed saves before the game, every ten minutes while it runs, and after it ends
 - **Saves** lists the backups with version, characters and levels. A damaged character is one the game cannot read, such as an empty file after a crash
-- Kept are the 20 newest backups of each game and the last backup of each of the last 30 days with one. **Protect** keeps a backup until **Unprotect**
+- Kept are the 20 newest backups of each game, the last backup of each of the last 30 days with one, and the newest backup of each stored Median XL version. **Protect** keeps a backup until **Unprotect**
 - **Restore** brings back all saves of a backup. Saves with the same name are replaced, others stay. The current saves are backed up first
 - **Export** packs the saves into a zip named by game, version and date. It appears once saves exist
 - **Import** unpacks such a zip like **Restore**
