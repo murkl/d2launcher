@@ -55,3 +55,4 @@ git tag 5.3.0 && git push origin 5.3.0
 
 - Choose the version from the titles since the last tag: `fix:` raises the patch, `feat:` the minor, `feat!:` the major version
 - Tags never move. A fix after a release gets a new version
+- Rewrite the generated notes with `gh release edit`: what users notice, under Features and Bug Fixes. A bug fix names a fault of the previous release
