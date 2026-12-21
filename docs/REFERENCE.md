@@ -4,10 +4,10 @@
 
 | Menu | Does |
 | --- | --- |
-| Play | Sets up what is missing, then starts the game with the enabled tweaks |
+| Play | Starts the game with the enabled tweaks |
 | [Median XL](#median-xl) | Updates Median XL or installs another version |
-| [Tweaks](#tweaks) | Installs, configures and removes add-ons for the game |
-| [Saves](#saves) | Restores, exports and imports saves |
+| [Tweaks](#tweaks) | Installs and configures additions to the game |
+| [Saves](#saves) | Restores, exports and imports the saves |
 | [Settings](#settings) | Configures the game, Wine and D2Launcher |
 
 Two terms appear throughout:
@@ -42,17 +42,13 @@ Median XL loads a translation and a custom font from the game folder `~/.d2launc
 
 ## Diablo II Alone
 
-Set `median_xl=false` in **Settings › Configuration** to play without Median XL, and `median_xl=true` to go back. The next **Play** rebuilds the game folder from the store, also offline.
-
-- Saves and files listed in `keep` stay. Other changed files, also those of tweaks, go to the backup
-- Install the tweaks again after switching
-- The Median XL menu is hidden
+Set `median_xl=false` in **Settings › Configuration** to play without Median XL, and `median_xl=true` to go back. The next **Play** rebuilds the game folder from the store like **[➜ Reset Game Folder](#reset-game-folder)**, also offline. The Median XL menu is hidden.
 
 ## Tweaks
 
 A tweak is a script that changes the game folder. The menu shows the game each tweak is for. A tweak for the other game does not run. **Ok** shows what a tweak does. **Install** and **Reinstall** show the script first, then run it. An installed tweak starts with the game.
 
-An update of D2Launcher leaves installed tweaks unchanged. If a tweak's script or files changed, the menu shows **update available**. **Reinstall** then installs the new version, and a disabled tweak stays disabled. D2Launcher comes with seven tweaks:
+An update of D2Launcher leaves installed tweaks unchanged. If a tweak's script or files changed, the menu shows **update available**. **Reinstall** then installs the new version, and a disabled tweak stays disabled. The built-in tweaks:
 
 | Tweak | Installs | Settings |
 | --- | --- | --- |
@@ -73,7 +69,6 @@ An update of D2Launcher leaves installed tweaks unchanged. If a tweak's script o
 - Offline Tools do not start with the game. They back up each save they change as a dated `.bak` file next to it
 - D2MXLUtils needs permission to read the game's memory. Without it, the tweak does not install and the game starts without it
 - On GNOME, the D2MXLUtils panels need Python for keys and clicks, such as the item search with Alt+F
-- **Settings › Reset Game Folder** removes all tweaks
 
 Most distributions only let a program read the memory of programs it started. D2MXLUtils needs this limit turned off. Turn it off for all programs of the user until the next reboot:
 
@@ -128,8 +123,7 @@ The QOL Mod Pack already uses a widescreen resolution. The other tweaks do not c
 - Installed tweaks that share files with it are installed again. Their files are backed up first
 - Files listed in `keep` stay
 - Files written later outside the tweak's folders stay
-- If the button is missing, run **Settings › Reset Game Folder** and install the tweaks again
-- **Play** installs D2GL again as long as `-3dfx` needs it
+- If the button is missing, use **[➜ Reset Game Folder](#reset-game-folder)**
 
 ### Versions
 
@@ -147,7 +141,7 @@ A tweak installs a tested version, set in its script under `@env`. To use anothe
 
 D2Launcher checks each download of a tested version against its sha256. Other versions have no checksum, and a message says so. They install like the tested one, with the same files from D2Launcher, but may not work.
 
-### Custom Tweaks
+## Custom Tweaks
 
 A custom tweak is a script `~/.d2launcher/tweaks/<id>.sh`, with its files in a folder `<id>` next to it. It replaces the built-in tweak with the same ID, including its files and updates, until it is deleted. To change a built-in tweak, copy its script and folder there. The tweak page shows the script path.
 
@@ -224,12 +218,12 @@ Entries appear only where they apply.
 
 | Entry | Does |
 | --- | --- |
-| Configuration | Edits `~/.d2launcher/d2launcher.conf` |
-| Wine Configuration | Edits Windows version, drives and audio of the prefix |
-| Run Program | Opens an `.exe` or `.msi` file in the game's Wine prefix, such as a mod installer |
-| Reset Game Folder | Restores the original files and removes all tweaks, keeps the saves |
-| Reinstall Wine | Downloads the bundled Wine again |
-| Update D2Launcher | Installs the newest release, without a package manager |
+| [Configuration](#configuration) | Edits the settings of the game, Wine and tweaks |
+| Wine Configuration | Edits the Windows version, drives and audio of Wine |
+| Run Program | Opens an `.exe` or `.msi` file in the Wine prefix of the game |
+| [Reset Game Folder](#reset-game-folder) | Restores the original files and removes all tweaks, saves stay |
+| Reinstall Wine | Downloads Wine again |
+| Update D2Launcher | Installs the newest version |
 
 How D2Launcher updates depends on how it was installed:
 
@@ -272,21 +266,22 @@ How D2Launcher updates depends on how it was installed:
 
 **Note:** _`game_wrapper` and `game_options` run without a shell. They split at spaces, and D2Launcher rejects quotes and ``; & | < > $ ` \ ( ) { }``. `game_env` takes its value as written. The `game_wrapper` program must be installed._
 
+### Reset Game Folder
+
+**Reset Game Folder** rebuilds the game folder from the store, with the installed Median XL if it is on. Saves and files listed in `keep` stay. All other changed and added files, such as tweak settings, go to the backup.
+
+- Install the tweaks again after a reset
+- If the game folder is missing, **Restore** brings it back from the store
+
 ## Wine
 
-The bundled Wine is Proton in the WoW64 build of [Kron4ek](https://github.com/Kron4ek/Wine-Builds). It needs x86_64 and glibc. On other systems, such as NixOS or Alpine Linux, set `wine` to another Wine. `wine_version` selects another Kron4ek release. D2Launcher checks the tested release against its sha256 and version, others against the sha256 listed in their release. When the Wine changes, D2Launcher backs up the saves, then updates the prefix and moves the saves along.
+The bundled Wine is Proton in the WoW64 build of [Kron4ek](https://github.com/Kron4ek/Wine-Builds). It needs x86_64 and glibc. On other systems, such as NixOS or Alpine Linux, set `wine` to another Wine. `wine_version` selects another Kron4ek release. When the Wine changes, D2Launcher backs up the saves, then updates the prefix and moves the saves along.
 
 D2Launcher keeps Wine separate from the system:
 
 - Wine variables of the shell, such as `WINEDLLOVERRIDES`, do not reach the game. Set what it needs in `game_env`, and the prefix in `prefix`
 - `WINEDLLOVERRIDES` in `game_env` replaces the one of D2Launcher and needs `ddraw=n,b` for `-ddraw`
 - Windows programs add no menu entries or file associations to the desktop
-
-## Reset
-
-- The store holds Diablo II as copied. If the game folder is missing, **Restore** brings it back from there
-- **Settings › Reset Game Folder** rebuilds the game folder from the store, with the installed Median XL if it is on. Saves and files listed in `keep` stay. All other changed and added files, such as tweak settings, go to the backup
-- Install the tweaks again after a reset
 
 ## Log
 
@@ -296,8 +291,6 @@ Each start writes `~/.d2launcher/logs/d2launcher.log` and keeps the four previou
 2026-10-21 11:15:09  launcher  Starting gamemoderun /home/player/.d2launcher/wine/bin/wine Game.exe -3dfx
 2026-10-21 11:15:10  game      0130:err:ole:CoMarshalInterface Failed to marshal the interface
 ```
-
-Wine fixme lines are left out.
 
 ## Files
 
