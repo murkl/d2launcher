@@ -395,9 +395,10 @@ ui_file() {
     GDK_DEBUG=no-portals ui --file-selection --filename="${1%/}/" "${@:2}"
 }
 
-# A list under the versions, its title over the first column.
+# A list under the versions, its title over the first column. Below 800 pixels zenity
+# stacks the buttons of a menu with more than one extra button.
 ui_list() {
-    ui --list --width=680 --height=420 --text="$(header)\n" --column="$1" "${@:2}"
+    ui --list --width=800 --height=420 --text="$(header)\n" --column="$1" "${@:2}"
 }
 
 # A menu: prints the line chosen, empty for the way back. The help button opens the
@@ -2555,7 +2556,7 @@ main_menu() {
 }
 
 # The versions in the store, those of the channel chosen first. An empty store
-# offers the newest one of the server. Below 800 pixels zenity stacks the buttons.
+# offers the newest one of the server.
 mxl_menu() {
     local tag of choice installed state rows buttons channels
     while true; do
@@ -2572,7 +2573,7 @@ mxl_menu() {
         done
         buttons=(--extra-button='Check for Updates')
         ((${#rows[@]})) || buttons=() rows=(Newest '' "${channel^}")
-        choice="$(ui_menu 'Median XL' "$BACK" --width=800 --ok-label=Install --column=Status --column=Channel "${buttons[@]}" "${rows[@]}")"
+        choice="$(ui_menu 'Median XL' "$BACK" --ok-label=Install --column=Status --column=Channel "${buttons[@]}" "${rows[@]}")"
         case $choice in
         '') return 0 ;;
         'Check for Updates' | Newest) ready_game && newest_mxl false || true ;;
@@ -2635,7 +2636,7 @@ saves_menu() {
         ((${#rows[@]})) || rows=(none 'No backups yet' '' '' '')
         buttons=(--extra-button=Import)
         ! has_saves || buttons=(--extra-button=Export "${buttons[@]}")
-        choice="$(ui_menu --column=File Saves "$BACK" --width=800 --hide-column=1 --column=Date --column=Version --column=Protected --column=Characters "${buttons[@]}" "${rows[@]}")"
+        choice="$(ui_menu --column=File Saves "$BACK" --hide-column=1 --column=Date --column=Version --column=Protected --column=Characters "${buttons[@]}" "${rows[@]}")"
         case $choice in
         '') return 0 ;;
         none) ;;
