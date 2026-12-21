@@ -24,7 +24,7 @@ Every change follows these rules.
 - Change `WINE_TAG`, `WINE_SHA256` and `WINE_VERSION` in `src/d2launcher` together
 - Describe each tweak in `src/tweaks/` in its header, with the keys from **[➜ Custom Tweaks](REFERENCE.md#custom-tweaks)** it needs, in the same order
 - Name the folder a tweak adds to the game folder in lowercase, without spaces. Files of the tool keep their names
-- Keep tweaks independent. Name another tweak only under `@conflicts`, in both tweaks
+- Keep tweaks independent. Name another tweak only under `@conflicts`, in one of the two tweaks
 - Add a header key when a tweak needs something from the launcher. `src/d2launcher` names no tweak, except to clean up after older releases
 - Name each download of a tweak under `@download`, with its tested version under `@env`
 - To update a tool, change the version under `@env`, run `make checksums` and test the tweak

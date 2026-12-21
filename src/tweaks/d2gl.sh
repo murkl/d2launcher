@@ -3,8 +3,6 @@
 # @name D2GL
 # @description Draws the game with OpenGL and adds shaders.
 # @game diablo2
-# @conflicts cnc-ddraw
-# @provides glide3x.dll
 # @options -3dfx
 # @env D2GL_VERSION=v1.3.3
 # @download d2gl.zip 33862ab74f314f9e72f992dd8850f8bfd0d6533ef0e4a0015867fc6524125ea2 https://github.com/bayaraa/d2gl/releases/download/$D2GL_VERSION/D2GL.$D2GL_VERSION.zip

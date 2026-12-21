@@ -56,7 +56,7 @@ An update of D2Launcher leaves installed tweaks unchanged. If a tweak's script o
 
 | Tweak | Installs | Settings |
 | --- | --- | --- |
-| cnc-ddraw | DirectDraw renderer for `-ddraw` | **Tweaks › cnc-ddraw › Settings**, `ddraw.ini` |
+| cnc-ddraw | DirectDraw renderer for `-ddraw` | **Tweaks › cnc-ddraw › Open**, `ddraw.ini` |
 | D2GL | OpenGL renderer for `-3dfx`, Diablo II only | Ctrl+O in the game, `d2gl.ini` |
 | D2MXLUtils | Character stats, loot filter and drop notifications for Median XL | **Tweaks › D2MXLUtils › Open**, its window, which also updates it |
 | D2Stats | Character stats and drop notifications for Median XL | **Tweaks › D2Stats › Open**, its window, `D2Stats.exe.ini` |
@@ -115,7 +115,7 @@ For Diablo II only, disable the D2GL tweak to choose another renderer in `game_o
 
 The picture keeps its aspect ratio, with black bars at the sides for 4:3. To stretch it to the full screen:
 
-- cnc-ddraw: turn off **Maintain aspect ratio** in **Tweaks › cnc-ddraw › Settings**
+- cnc-ddraw: turn off **Maintain aspect ratio** in **Tweaks › cnc-ddraw › Open**
 - D2GL: press Ctrl+O in the game and turn on **Horizontal** under **Graphics › Stretched Viewport**
 - D2GL of Median XL: set `stretched_viewport=true` in `d2gl.ini`, or turn it on in the Median XL graphics settings in the game
 
@@ -159,21 +159,19 @@ Comments at the top of the script describe the tweak, one `# @key value` per lin
 | `@description` | `Shows item drops.` | What the tweak does, in one sentence |
 | `@game` | `median-xl` | `median-xl`, `diablo2` or `all`, the default |
 | `@conflicts` | `d2stats` | ID of a tweak that cannot run at the same time. One per line, in one of the two tweaks |
-| `@provides` | `glide3x.dll` | File the tweak installs. One per line |
 | `@wrapper` | `tool/tool.sh` | Program that starts the game, `self` for the tweak script |
 | `@options` | `-direct -txt` | Diablo II options the tweak needs, with values |
 | `@open` | `tool/tool.exe` | Program for the **Open** button, `self` for the tweak script |
-| `@settings` | `tool/config.exe` | Program for the **Settings** button, `self` for the tweak script |
 | `@env` | `TOOL_VERSION=1.2` | Variable with its default, such as the tested version. One per line |
 | `@download` | `tool.zip <sha256> https://example.org/$TOOL_VERSION/tool.zip` | File name, sha256 and URL of a download, `@env` variables as `$NAME`. One per line |
 
-If `-3dfx` finds no `glide3x.dll`, **Play** installs the tweak that provides it, a custom one first.
+Two tweaks with a renderer under `@options`, such as `-3dfx` and `-ddraw`, cannot run at the same time. If `-3dfx` finds no `glide3x.dll`, **Play** installs the tweak with `-3dfx` under `@options`, a custom one first.
 
 Paths of programs are relative to the game folder, a file directly in it is written as `./tool.sh`. How they run:
 
 - `@wrapper` runs in the game folder and gets the game command as arguments. With `self`, the tweak script gets arguments only at game start
-- A Windows program of `@open` or `@settings` runs in its own folder
-- Any other program of `@open` or `@settings` runs in the game folder, with `open` or `settings` as argument and the variables `WINE` and `WINEPREFIX`
+- A Windows program of `@open` runs in its own folder
+- Any other program of `@open` runs in the game folder, with `open` as argument and the variables `WINE` and `WINEPREFIX`
 
 To install, the script runs in its own folder with a copy of the files in `<id>` and of the `@download` files, and with these variables:
 

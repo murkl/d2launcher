@@ -3,7 +3,6 @@
 # @name D2Stats
 # @description Shows character stats and notifies of item drops.
 # @game median-xl
-# @conflicts d2mxlutils
 # @wrapper self
 # @open self
 # @env D2STATS_VERSION=5.1.1

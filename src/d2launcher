@@ -1071,12 +1071,12 @@ restore_base() {
 }
 
 # With -3dfx, Game.exe draws through glide3x.dll. Median XL brings one, for Diablo II
-# alone a tweak does.
+# alone the tweak that starts the game with -3dfx does.
 ready_glide() {
     local programs=() options=()
     [[ ! -f ${game}/glide3x.dll ]] || return 0
     game_start
-    [[ " ${options[*]} " != *' -3dfx '* ]] || provide_file glide3x.dll
+    [[ " ${options[*]} " != *' -3dfx '* ]] || provide_option -3dfx
 }
 
 # Start values for the D2GL Median XL brings, where it has no settings: sharp upscaling
@@ -1447,12 +1447,12 @@ tweak_page() {
     Install | Reinstall) install_tweak "$id" "$script" ;;
     Enable) resume_tweak "$id" ;;
     Disable) disable_tweak "$id" ;;
-    Open | Settings)
-        program="$(tweak_program "$id" "$script" "${answer,,}")"
+    Open)
+        program="$(tweak_program "$id" "$script" open)"
         if [[ $program == *.exe ]]; then
             ready_wine && (cd "$(dirname "${game}/${program}")" && run_wine "${program##*/}") || true
         else
-            ready_wine && (cd "$game" && with_wine WINE="$wine" "./${program}" "${answer,,}") 2>&1 | log_stream tweak || true
+            ready_wine && (cd "$game" && with_wine WINE="$wine" "./${program}" open) 2>&1 | log_stream tweak || true
         fi
         ;;
     Uninstall) uninstall_tweak "$id" ;;
@@ -1462,14 +1462,11 @@ tweak_page() {
 # Sets actions of the caller to the buttons of a tweak, in the order zenity draws them
 # after the way back. A mistake in its head, given last, leaves out what installs it.
 tweak_actions() {
-    local state key program
+    local state program
     state="$(tweak_state "$1")"
     actions=()
-    # Each of the two buttons has the key of its name.
-    for key in Open Settings; do
-        program="$(tweak_program "$1" "$2" "${key,,}")"
-        [[ -z $program || ! -f ${game}/${program} ]] || actions+=("$key")
-    done
+    program="$(tweak_program "$1" "$2" open)"
+    [[ -z $program || ! -f ${game}/${program} ]] || actions+=(Open)
     case $state in
     Enabled) actions+=(Disable) ;;
     Disabled) actions+=(Enable) ;;
@@ -1549,7 +1546,7 @@ tweak_head() {
 
 # Whether a key may stand more than once in a head.
 repeatable() {
-    [[ $1 == @(conflicts|provides|env|download) ]]
+    [[ $1 == @(conflicts|env|download) ]]
 }
 
 # What the head of a tweak says under a key, one line each, nothing for a key left out or
@@ -1570,10 +1567,9 @@ tweak_problem() {
     while read -r n key value; do
         [[ -z $text ]] || continue
         case $key in
-        name | description | wrapper | open | settings) ;;
+        name | description | wrapper | open) ;;
         game) [[ $value == @(|median-xl|diablo2|all) ]] || text='@game is median-xl, diablo2 or all.' ;;
         conflicts) [[ $value != *[,[:blank:]]* ]] || text='@conflicts is one ID per line.' ;;
-        provides) [[ $value != *,* ]] || text='@provides is one file per line.' ;;
         options) [[ $value == @(|-*) ]] || text='@options starts with -, such as -direct.' ;;
         env) [[ -z $value ]] || assignment "$value" || text='@env is NAME=value, such as TOOL_VERSION=1.2.' ;;
         download)
@@ -1583,7 +1579,7 @@ tweak_problem() {
                 text='@download over http takes no variable.'
             fi
             ;;
-        *) text="unknown key @${key}. Keys: @name, @description, @game, @conflicts, @provides, @wrapper, @options, @open, @settings, @env, @download." ;;
+        *) text="unknown key @${key}. Keys: @name, @description, @game, @conflicts, @wrapper, @options, @open, @env, @download." ;;
         esac
         if [[ -z $text && -n $value ]] && ! repeatable "$key"; then
             [[ $seen != *" ${key} "* ]] || text="@${key} stands once."
@@ -1707,15 +1703,16 @@ register_tweak() {
 }
 
 # Enabling a tweak disables the enabled ones it conflicts with, whichever of the
-# two names the other.
+# two names the other, and the one with another renderer, as the game draws with one.
 enable_tweak() {
     local state="${game}/d2launcher/installed-tweaks" file other
     mv -f "${state}/$1.sh.disabled" "${state}/$1.sh"
     log "Tweaks: $1 enabled"
     for file in "$state"/*.sh; do
         other="$(basename "$file" .sh)"
-        [[ $(tweak_state "$other") == Enabled ]] || continue
-        if tweak_has "${state}/$1.sh" conflicts "$other" || tweak_has "$file" conflicts "$1"; then
+        [[ $other != "$1" && $(tweak_state "$other") == Enabled ]] || continue
+        if tweak_has "${state}/$1.sh" conflicts "$other" || tweak_has "$file" conflicts "$1" ||
+            { draws "${state}/$1.sh" && draws "$file"; }; then
             disable_tweak "$other"
             notify "$(tweak_name "$other") disabled, conflicts with $(tweak_name "$1")"
         fi
@@ -1843,9 +1840,19 @@ restore_renderer() {
     done
 }
 
-# Installs the first tweak for this game that provides the file given, a custom one before
-# those D2Launcher brings. Without one, the game starts as it is.
-provide_file() {
+# Whether the head of a tweak has the option given under @options.
+has_option() {
+    local word words
+    read -ra words <<<"$(tweak_meta "$1" options)"
+    for word in "${words[@]}"; do
+        [[ $word != "$2" ]] || return 0
+    done
+    return 1
+}
+
+# Installs the first tweak for this game that starts it with the option given, a custom
+# one before those D2Launcher brings. Without one, the game starts as it is.
+provide_option() {
     local -A path=()
     local ids id of own title status=0
     tweak_paths
@@ -1857,9 +1864,10 @@ provide_file() {
     for id in "${ids[@]}"; do
         of="$(tweak_meta "${path[$id]}" game)"
         [[ ${of:-all} == @(all|"$(current_game)") ]] || continue
-        # A custom one without the key provides what the one it replaces does.
+        # A custom one without options, as of 5.2, starts the game as the one it replaces.
         own="${dir}/tweaks/${id}.sh"
-        tweak_has "${path[$id]}" provides "$1" || { [[ -f $own ]] && tweak_has "$own" provides "$1"; } || continue
+        has_option "${path[$id]}" "$1" ||
+            { [[ -f $own && -z $(tweak_meta "${path[$id]}" options) ]] && has_option "$own" "$1"; } || continue
         title="$(tweak_name "$id")"
         if [[ -n $(tweak_problem "${path[$id]}") ]]; then
             notify "${title} left out, tweak invalid"
@@ -1873,7 +1881,7 @@ provide_file() {
         ((status == 130)) || ui_error "$(esc "$title") installation failed$(log_hint)"
         return 1
     done
-    log "Tweaks: none provides $1"
+    log "Tweaks: none starts the game with $1"
 }
 
 # Each folder in the game folder, and each file with what changes when it is
