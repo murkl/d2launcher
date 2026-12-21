@@ -125,13 +125,13 @@ echo 'kernel.yama.ptrace_scope=0' | sudo tee /etc/sysctl.d/99-d2mxlutils.conf
 
 ### PlugY
 
-- Settings in `PlugY.ini`
+- Settings in `PlugY.ini`. A reinstall keeps them
 - Opens its patcher on install. **Yes** installs it
-- Patches the game files, so it also runs while disabled
+- Patches the game files, so it has no **Disable**
 
 ### QOL Mod Pack
 
-- Settings in `qol.ini` and `PlugY.ini`
+- Settings in `qol.ini` and `PlugY.ini`. A reinstall keeps them
 - Plays in widescreen
 
 ## Custom Tweaks
@@ -157,7 +157,7 @@ Comments at the top of the script describe the tweak, one `# @key value` per lin
 - Two tweaks with a renderer under `@options`, such as `-3dfx` and `-ddraw`, cannot run at the same time
 - A custom tweak with `-3dfx` under `@options` takes precedence over D2GL
 - Paths of programs are relative to the game folder, a file directly in it is written as `./tool.sh`
-- `@wrapper` runs in the game folder and gets the game command as arguments. With `self`, the tweak script gets arguments only at game start
+- `@wrapper` runs in the game folder and gets the game command as arguments. With `self`, it is the tweak script, which installs when it gets no arguments
 - A Windows program of `@open` runs in its own folder. Any other runs in the game folder, with `open` as argument and the variables `WINE` and `WINEPREFIX`
 - `tweak_env` in the configuration overrides an `@env` variable or adds a new one
 - A URL with `http` cannot use variables
@@ -196,20 +196,34 @@ Median XL and Diablo II keep their saves in different places:
 | --- | --- |
 | Median XL | `drive_c/users/<user>/AppData/Roaming/MedianXL` in the prefix |
 | Diablo II | `drive_c/users/<user>/Saved Games/Diablo II` in the prefix |
-| Diablo II before 1.14 | `save` in the game folder |
+| Diablo II before 1.14 | `Save` in the game folder |
 
 - **Play** backs up changed saves before the game, every ten minutes while it runs, and after it ends
-- Kept are the 20 newest backups of each game, the last backup of each of the last 30 days with one, and the newest backup of each stored Median XL version. Protected backups come on top
+- Kept are the 20 newest backups of each game, the last backup of each of the last 30 days with one, and the newest backup of each stored Median XL version
+- **Protect** keeps a backup from automatic deletion, **Unprotect** undoes it
 - **(damaged)** marks a character the game cannot read, such as an empty file after a crash
 - **Export** packs the saves into a zip named by game, version and date. **Import** restores such a zip
 
 ## Settings
 
-`~/.d2launcher/d2launcher.conf` holds the settings, each with a comment. Each line is `setting=value`, lines starting with `#` are comments, and `~/` is the home folder. A missing or empty setting uses its default. After a mistake, the editor opens again at its line. An empty file restores the defaults.
+`~/.d2launcher/d2launcher.conf` holds the settings, each with a comment. Each line is `setting=value`, lines starting with `#` are comments, and `~/` is the home folder. A missing or empty setting uses its default. After a mistake, a message names its line and the editor opens again. An empty file restores the defaults.
 
-- `game_options` gets `-3dfx` or `-ddraw` from **Play** to match the enabled tweaks
+| Setting | Default | Holds |
+| --- | --- | --- |
+| `median_xl` | `true` | Median XL on top of Diablo II, `true` or `false` |
+| `channel` | `public` | Median XL channel, `public` or `beta` |
+| `keep` | empty | File in the game folder that updates and resets leave unchanged, one per line |
+| `game_env` | empty | Environment variable for the game, as `NAME=value`, one per line |
+| `game_wrapper` | empty | Program that starts the game, with its arguments, one per line |
+| `game_options` | empty | Extra options for Diablo II |
+| `wine` | bundled Wine | Wine that runs the game, such as `/usr/bin/wine` |
+| `wine_version` | tested release | Release of [Kron4ek's Wine-Builds](https://github.com/Kron4ek/Wine-Builds/releases) for the bundled Wine |
+| `prefix` | `~/.d2launcher/wineprefix` | Wine prefix of the game |
+| `tweak_env` | tested versions | Version of a tweak, see **[➜ Versions](#versions)** |
+
+- **Play** starts with `-3dfx`. A renderer in `game_options`, such as `-ddraw`, replaces it, and the one of an enabled tweak wins
+- `wine` needs `wineserver` beside it
 - `prefix` is an absolute path outside `wine`, `diablo2` and `store` in `~/.d2launcher`
-- `tweak_env` sets another tweak version, see **[➜ Versions](#versions)**
 - `game_wrapper` and `game_options` run without a shell. They split at spaces, and D2Launcher rejects quotes and ``; & | < > $ ` \ ( ) { }``. The `game_wrapper` program must be installed
 - `game_env` takes its value as written
 
@@ -283,7 +297,7 @@ Each start writes `~/.d2launcher/logs/d2launcher.log` and keeps the four previou
 
 ## Uninstall D2Launcher
 
-Remove the package `d2launcher` with the package manager, or delete the unpacked folder. Game and settings stay.
+Remove the package `d2launcher` with the package manager, or delete the unpacked folder and `~/.local/share/applications/d2launcher.local.desktop`. Game and settings stay.
 
 > [!CAUTION]
 > The next command deletes the game, settings, backups and saves. Export the saves first.

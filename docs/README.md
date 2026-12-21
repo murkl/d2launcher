@@ -49,11 +49,13 @@ Install the required packages:
 | Fedora | `sudo dnf install zenity curl jq zip unzip diffutils` |
 | openSUSE | `sudo zypper install zenity curl jq zip unzip diffutils` |
 
-Download `d2launcher-<version>.tar.gz` from the newest **[➜ Release](https://github.com/murkl/d2launcher/releases/latest)**, unpack it into a permanent folder and start `d2launcher` in it. It adds **Diablo II** to the app menu.
+Download `d2launcher-<version>.tar.gz` under **Assets** of the newest **[➜ Release](https://github.com/murkl/d2launcher/releases/latest)**, unpack it into a permanent folder and start `d2launcher` in it. It adds **Diablo II** to the app menu.
 
 **Note:** _SteamOS brings the required packages. On the Steam Deck, unpack and start D2Launcher in Desktop Mode._
 
 ## First Start
+
+Needs internet and free space of twice the Diablo II folder plus 3.5 GB.
 
 1. Copy the Diablo II folder to the computer
 2. Start **Diablo II** from the app menu and choose the folder. D2Launcher copies it and downloads Wine and Median XL

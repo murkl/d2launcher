@@ -106,7 +106,7 @@ channel=public
 # Environment variable for the game, as NAME=value. One per line.
 #game_env=PULSE_LATENCY_MSEC=120
 
-# Program that starts the game, with its arguments, such as gamescope -f --. One per line.
+# Program that starts the game, with its arguments, such as gamemoderun. One per line.
 #game_wrapper=gamemoderun
 
 # Extra options for Diablo II, such as -ns to turn off the sound.
@@ -199,7 +199,13 @@ read_settings() {
             ;;
         wine)
             # A path, so wineserver is found beside it.
-            wine="$(type -P -- "$value")" || rule="${value} not found."
+            if ! wine="$(type -P -- "$value")"; then
+                rule="${value} not found."
+            else
+                # A link, such as ~/bin/wine, leads to the folder of wineserver.
+                [[ -x ${wine%/*}/wineserver ]] || wine="$(readlink -f -- "$wine")"
+                [[ -x ${wine%/*}/wineserver ]] || rule="${value} has no wineserver beside it."
+            fi
             ;;
         wine_version)
             [[ $value =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] ||
@@ -276,19 +282,27 @@ settings_error() {
 # The settings in an editor. A save is checked first, and a mistake opens the
 # editor again with the text.
 edit_settings() {
-    local text draft="${run}/settings"
+    local text draft="${run}/settings" checked=false
     cp "$conf" "$draft"
     while true; do
         text="$(ui --text-info --title=Configuration --width=960 --height=680 --font=monospace \
             --editable --filename="$draft" --ok-label=Save --cancel-label=Cancel)" || return 1
-        printf '%s\n' "$text" >"$draft"
-        ! blank "$draft" || settings_template >"$draft"
-        read_settings "$draft" && break
+        # A full drive cuts the draft short, and its rest could pass the check.
+        printf '%s\n' "$text" >"$draft" || break
+        ! blank "$draft" || settings_template >"$draft" || break
+        if read_settings "$draft"; then
+            checked=true
+            break
+        fi
         settings_error
     done
-    cp "$draft" "${conf}.part"
-    mv -f "${conf}.part" "$conf"
-    notify 'Settings saved'
+    if ! "$checked" || ! cp "$draft" "${conf}.part" || ! mv -f "${conf}.part" "$conf"; then
+        # The settings in force stay those of the file.
+        read_settings "$conf" || true
+        ui_error "Configuration not saved$(part File "$(path_text "$conf")")"
+        return 1
+    fi
+    notify 'Configuration saved'
 }
 
 # ////////////////////////////////////////////////////////////////////////////
@@ -688,7 +702,10 @@ ready_wine() {
     fi
     log "Wine: $("$wine" --version 2>/dev/null) at ${wine}"
     # Median XL fails with "Generic bad character" until its save folder exists.
-    [[ $median_xl == false ]] || mkdir -p "$(saves)/save"
+    if [[ $median_xl == true ]] && ! mkdir -p "$(saves)/save"; then
+        ui_error "Save folder missing$(alert_part 'Drive missing' "Connect the drive of $(path_text "$(saves)/save") or delete the link.")"
+        return 1
+    fi
 }
 
 # Diablo II 1.13, which Median XL builds on, asks for its disc on a Windows newer
@@ -739,7 +756,7 @@ saves() {
     local user
     user="$(wine_user)"
     if [[ $median_xl == false ]] && before_1_14; then
-        printf '%s/save' "$game"
+        save_folder "$game"
         return 0
     fi
     if [[ $median_xl == true ]]; then
@@ -747,6 +764,18 @@ saves() {
     else
         printf '%s/drive_c/users/%s/Saved Games/Diablo II' "$prefix" "$user"
     fi
+}
+
+# The save folder of Diablo II before 1.14 in the folder given. The game makes it as
+# Save. Wine opens that name first, otherwise any case of it.
+save_folder() {
+    local found
+    if [[ -e $1/Save || -L $1/Save ]]; then
+        found="$1/Save"
+    else
+        found="$(find -H "$1" -mindepth 1 -maxdepth 1 -iname save \( -xtype d -o -xtype l \) -print -quit 2>/dev/null)" || true
+    fi
+    printf '%s' "${found:-$1/Save}"
 }
 
 # Whether Diablo II is older than 1.14, which dropped D2Client.dll. Median XL brings
@@ -821,7 +850,13 @@ ready_mxl() {
 # does not start. Game.exe, as Diablo II.exe of 1.13 ends at once with status 1
 # and leaves the game running.
 start_game() {
-    local watcher status=0
+    local watcher status=0 saved
+    saved="$(saves)"
+    # The game would start without its characters.
+    if [[ -L $saved && ! -e $saved ]]; then
+        ui_error "Save folder missing$(alert_part 'Drive missing' "Connect the drive of $(path_text "$saved") or delete the link.")"
+        return 0
+    fi
     # Before an update of Median XL, so the name holds the version they were played with.
     ! has_saves || step 'Backing up the saves' 'Saves backup failed' backup_game || true
     ready || return 0
@@ -1079,7 +1114,7 @@ store_base() {
     mkdir -p "${store}/files"
     sums="$(cd "$1" && find . -maxdepth 1 -type f -printf '%P\0' | sort -z | xargs -0 -r sha1sum)"
     while IFS= read -r name; do
-        [[ -z $name ]] || log "Diablo II: ${name:42} stays out of the store, its name is no plain file name"
+        [[ -z $name ]] || log "Diablo II: ${name:42} stays out of the store, its name is not a plain file name"
     done < <(grep -vE "$SUM_LINE" <<<"$sums" || true)
     grep -E "$SUM_LINE" <<<"$sums" >"${base_list}.part" || true
     while read -r sum name; do
@@ -1178,7 +1213,7 @@ newest_mxl() {
     fi
     latest="$(jq -r .tag "${run}/manifest.json")"
     if [[ $latest == "$installed" ]]; then
-        [[ $play == true ]] || ui_info "Median XL ${installed} is up to date."
+        [[ $play == true ]] || ui_info "Median XL ${installed} is up to date"
         return 0
     fi
     if [[ -n $installed ]]; then
@@ -1201,8 +1236,8 @@ newest_mxl() {
 fetch_manifest() {
     local manifest="${run}/manifest.json"
     fetch --max-time 30 -o "${manifest}.part" "${MXL_URL/'{channel}'/$channel}"
-    jq -e '(.tag | type == "string" and test("^[0-9A-Za-z._-]+$")) and (.files | length > 0)' \
-        "${manifest}.part" >/dev/null
+    jq -e '(.tag | type == "string" and test("^[0-9A-Za-z._-]+$")) and (.files | length > 0)
+        and all(.files[].url; type == "string" and startswith("https://"))' "${manifest}.part" >/dev/null
     jq -r '.files[] | "\(.sha1)  \(.name)"' "${manifest}.part" >"${manifest}.list"
     valid_list "${manifest}.list"
     mv -f "${manifest}.part" "$manifest"
@@ -1211,7 +1246,7 @@ fetch_manifest() {
 # A list of a version: a line per file, each as SUM_LINE has it.
 valid_list() {
     if grep -qvE "$SUM_LINE" "$1"; then
-        echo "${1##*/} has a line that is no sha1 and file name" >&2
+        echo "${1##*/} has a line that is not a sha1 and file name" >&2
         return 1
     fi
 }
@@ -1226,7 +1261,8 @@ store_version() {
     while IFS=$'\t' read -r sum name url; do
         n=$((n + 1))
         file="${store}/files/${sum}"
-        [[ ! -f $file ]] || continue
+        # A file cut short, such as by a crash, is brought again.
+        [[ ! -f $file || "$(sha1 "$file")" != "$sum" ]] || continue
         if [[ -f ${game}/${name} && "$(sha1 "${game}/${name}")" == "$sum" ]]; then
             cp --reflink=auto "${game}/${name}" "${file}.part"
         else
@@ -1440,7 +1476,8 @@ tweaks_menu() {
 }
 
 # The page of a tweak, its ID and script given: its head and the buttons that apply.
-# One for the other game than median_xl chooses leads to the configuration only.
+# A tweak for the other game than median_xl chooses leads to the configuration only, unless
+# it is installed.
 tweak_page() {
     local id="$1" script="$2" title mistake answer program needs='' reason='' note='' actions=() buttons=()
     title="$(tweak_name "$id")"
@@ -1449,18 +1486,22 @@ tweak_page() {
     median-xl) needs=true reason='Not available without Median XL' ;;
     diablo2) needs=false reason='Not available with Median XL' ;;
     esac
-    if [[ -n $needs ]]; then
-        ui_ask "$(tweak_info "$id" "$script")$(alert_part "$reason" "Set $(code "median_xl=<b>${needs}</b>") in the configuration.")" \
+    [[ -z $needs ]] || note="$(alert_part "$reason" "Set $(code "median_xl=<b>${needs}</b>") in the configuration.")"
+    if [[ -n $needs && -z $(tweak_state "$id") ]]; then
+        ui_ask "$(tweak_info "$id" "$script")${note}" \
             --width=600 --default-cancel --cancel-label="$BACK" --ok-label=Configuration && edit_settings || true
         return 0
     fi
     mistake="$(tweak_problem "$script")"
-    if [[ -n $mistake ]]; then
+    if [[ -n $needs ]]; then
+        # One installed for the other game can still be disabled or uninstalled.
+        mistake="$reason"
+    elif [[ -n $mistake ]]; then
         note="$(alert_part 'Tweak invalid' "$(esc "$mistake")")"
     elif tweak_outdated "$id" "$script"; then
         note="$(alert_part 'Update available' 'Reinstall the tweak.')"
     fi
-    tweak_actions "$id" "$script" "$mistake"
+    tweak_actions "$id" "$script" "$mistake" "$needs"
     if ((${#actions[@]} == 0)); then
         ui_error "$(esc "$title")${note}$(script_part "$id" "$script")" --width=600
         return 0
@@ -1493,7 +1534,8 @@ tweak_page() {
 }
 
 # Sets actions of the caller to the buttons of a tweak, in the order zenity draws them
-# after the way back. A mistake in its head, given last, leaves out what installs it.
+# after the way back. A mistake in its head, given third, leaves out what installs it,
+# and another game, given fourth, also what enables it.
 tweak_actions() {
     local state program
     state="$(tweak_state "$1")"
@@ -1502,7 +1544,7 @@ tweak_actions() {
     [[ -z $program || ! -f ${game}/${program} ]] || actions+=(Open)
     case $state in
     Enabled) actions+=(Disable) ;;
-    Disabled) actions+=(Enable) ;;
+    Disabled) [[ -n ${4:-} ]] || actions+=(Enable) ;;
     Installed) ;;
     *) [[ -n $3 ]] || actions+=(Install) ;;
     esac
@@ -1615,7 +1657,7 @@ tweak_problem() {
         *) text="unknown key @${key}. Keys: @name, @description, @game, @conflicts, @wrapper, @options, @open, @env, @download." ;;
         esac
         if [[ -z $text && -n $value ]] && ! repeatable "$key"; then
-            [[ $seen != *" ${key} "* ]] || text="@${key} stands once."
+            [[ $seen != *" ${key} "* ]] || text="@${key} appears only once."
             seen+="${key} "
         fi
         [[ -z $text ]] || printf 'Line %s: %s' "$n" "$text"
@@ -1670,9 +1712,9 @@ tweak_info() {
     local description wrapper options others name
     mapfile -t others < <(tweak_meta "$2" conflicts)
     tweak_paths
-    for name in $(tweak_ids); do
+    while IFS= read -r name; do
         [[ $name == "$1" ]] || ! tweak_has "${path[$name]}" conflicts "$1" || others+=("$name")
-    done
+    done < <(tweak_ids)
     description="$(tweak_meta "$2" description)"
     wrapper="$(tweak_program "$1" "$2" wrapper)"
     wrapper="${wrapper%.disabled}"
@@ -1843,7 +1885,7 @@ rerun_tweak() {
     130) title="$(esc "$title") cancelled" ;;
     *) title="$(esc "$title") failed with status ${status}" ;;
     esac
-    ui_error "${title}$(alert_part 'Tweak incomplete' 'Install it again.')$(log_hint)"
+    ui_error "${title}$(alert_part 'Tweak incomplete' 'Reinstall the tweak.')$(log_hint)"
     return 1
 }
 
@@ -2048,7 +2090,7 @@ fill_url() {
     while [[ $rest =~ ^([^$]*)[$]([A-Za-z_][A-Za-z0-9_]*)(.*)$ ]]; do
         url+="${BASH_REMATCH[1]}" name="${BASH_REMATCH[2]}" rest="${BASH_REMATCH[3]}"
         if [[ ! ${values[$name]:-} =~ ^[A-Za-z0-9._-]+$ ]]; then
-            echo "${name}=${values[$name]:-} is no version." >&2
+            echo "${name}=${values[$name]:-} is not a version." >&2
             return 1
         fi
         url+="${values[$name]}"
@@ -2175,7 +2217,7 @@ rebuild_game() {
 # and read back beside the old one. Saves and kept files come along, any other file that
 # differs from the store goes into a backup.
 build_folder() {
-    local tag="$1" part="${game}.part" old="${game}.old" list="${run}/build.sha1" mxl='' sum name backup
+    local tag="$1" part="${game}.part" old="${game}.old" list="${run}/build.sha1" mxl='' sum name backup saved
     local -A sums=() same=() stored=()
     backup="${backups}/diablo2-$(stamp)"
     [[ -z $tag ]] || mxl="${store}/median-xl-${tag}.sha1"
@@ -2201,7 +2243,8 @@ build_folder() {
         # Median XL crashes at its first start without its log folder.
         mkdir "${part}/Logs"
     fi
-    [[ ! -d ${game}/save ]] || cp -a "${game}/save" "${part}/save"
+    saved="$(save_folder "$game")"
+    [[ ! -d $saved && ! -L $saved ]] || cp -a "$saved" "${part}/"
     while read -r sum name; do stored["${sum}  ${name,,}"]=1; done < <(
         cat "$base_list"
         [[ ! -f ${game}/d2launcher/median-xl.sha1 ]] || cat "${game}/d2launcher/median-xl.sha1"
@@ -2210,7 +2253,7 @@ build_folder() {
         [[ ! -f $name || $name -ef ${part}/${name##*/} ]] || ! kept "${name##*/}" || cp -a "$name" "${part}/"
     done
     while IFS= read -r -d '' name; do
-        [[ $name != save/* && $name != d2launcher/* ]] || continue
+        [[ $name != "${saved##*/}"/* && $name != d2launcher/* ]] || continue
         ! cmp -s "${game}/${name}" "${part}/${name}" || continue
         [[ -z ${stored["$(sha1 "${game}/${name}")  ${name,,}"]:-} ]] || continue
         mkdir -p "$(dirname "${backup}/${name}")"
@@ -2443,7 +2486,8 @@ fetch() {
 # by tabs.
 fetch_release() {
     fetch --max-time 30 "$RELEASE_URL" | jq -er '.tag_name as $tag | .assets[]
-        | select(.name == "d2launcher-\($tag).tar.gz") | [$tag, .browser_download_url, (.digest // "")] | @tsv' \
+        | select(.name == "d2launcher-\($tag).tar.gz" and (.browser_download_url | startswith("https://")))
+        | [$tag, .browser_download_url, (.digest // "")] | @tsv' \
         >"$1.part"
     mv -f "$1.part" "$1"
 }
@@ -2462,7 +2506,7 @@ update_launcher() {
         return 0
     IFS=$'\t' read -r latest url digest <"${run}/release"
     if [[ $latest == "$(version)" ]]; then
-        ui_info "D2Launcher ${latest} is up to date."
+        ui_info "D2Launcher ${latest} is up to date"
         return 0
     fi
     ui_ask "Update to D2Launcher ${latest}?" --ok-label=Update --cancel-label=Later || return 0
@@ -2870,6 +2914,11 @@ migrate_backups() {
     for file in "$backups"/d2launcher-*save-*.zip; do
         [[ $file =~ -[0-9]{4}(-[0-9]{2}){2}-[0-9]{6}\.zip$ ]] || continue
         to="${saves_backups}/${file##*/}"
+        # A run stopped after the copy left both.
+        if cmp -s "$file" "$to"; then
+            rm -f "$file"
+            continue
+        fi
         # One that cannot move, such as to a drive that is missing or full, stays for the
         # next start. The copy gets its name once it is whole.
         if [[ ! -e $to ]] && mkdir -p "$saves_backups" && cp -p "$file" "${to}.part" && mv -f "${to}.part" "$to"; then
@@ -2932,7 +2981,7 @@ set_launch_options() {
             put options "$entry"
         else
             # The word was an argument of the game, never a program or a variable.
-            log "Settings: ${entry} is no option and is left out"
+            log "Settings: ${entry} is not an option and is left out"
         fi
     done < <(split_options "${behind[@]}")
     for entry in "${options[@]}"; do
@@ -2948,13 +2997,19 @@ set_launch_options() {
 # Up to 5.2 D2Launcher itself started D2Stats, through sigma-loader. Its setting, its
 # folder and sigma-loader go.
 migrate_sigma_loader() {
-    local line kept='' skip=false
+    local line kept='' skip=false on=false
     if grep -qE '^[[:space:]]*d2stats=' "$conf" 2>/dev/null; then
+        # First, so that a run cut short finds the setting again.
+        if [[ -f ${game}/sigma-loader.exe ]]; then
+            rm -f "${game}/sigma-loader.exe"
+            log 'D2Stats: sigma-loader.exe removed'
+        fi
         while IFS= read -r line || [[ -n $line ]]; do
             if [[ $line == '# D2Stats beside Median XL. With true, Play starts it before the game.' ]]; then
                 continue
             elif [[ $line =~ ^[[:space:]]*d2stats= ]]; then
                 log "Settings: ${line} goes"
+                [[ ! $line =~ ^[[:space:]]*d2stats=[[:space:]]*true[[:space:]]*$ ]] || on=true
                 skip=true
                 continue
             elif "$skip" && [[ -z $line ]]; then
@@ -2966,10 +3021,7 @@ migrate_sigma_loader() {
         done <"$conf"
         printf '%s' "$kept" >"${conf}.part"
         mv -f "${conf}.part" "$conf"
-    fi
-    if [[ -f ${game}/sigma-loader.exe ]]; then
-        rm -f "${game}/sigma-loader.exe"
-        log 'D2Stats: sigma-loader.exe removed'
+        ! "$on" || notify 'Settings migrated' 'Install D2Stats in Tweaks to start it with the game.'
     fi
 }
 
@@ -2978,7 +3030,7 @@ migrate_sigma_loader() {
 # without Median XL. The second folder goes after a question, its saves before
 # 1.14 into the one that stays.
 migrate_vanilla() {
-    local vanilla="${home}/diablo2-vanilla" tar="${backups}/diablo2-vanilla.tar" own="${backups}/diablo2.tar" from work
+    local vanilla="${home}/diablo2-vanilla" tar="${backups}/diablo2-vanilla.tar" own="${backups}/diablo2.tar" from work saved
     if [[ -d $vanilla && ! -d $game ]]; then
         mv "$vanilla" "$game"
         [[ ! -f $tar || -f $own ]] || mv "$tar" "$own"
@@ -2999,14 +3051,15 @@ migrate_vanilla() {
         step --no-cancel 'Moving Diablo II into the store' 'Diablo II migration failed' store_base "$vanilla" || return 0
     fi
     work="${backups}/diablo2-vanilla-save-$(stamp)"
-    for from in "${vanilla}"/save/*; do
-        if [[ -e ${game}/save/${from##*/} ]]; then
+    saved="$(save_folder "$game")"
+    for from in "$(save_folder "$vanilla")"/*; do
+        if [[ -e ${saved}/${from##*/} ]]; then
             mkdir -p "$work"
             mv "$from" "${work}/"
             log "Save ${from##*/} of ${vanilla} moved to ${work}"
         else
-            mkdir -p "${game}/save"
-            mv "$from" "${game}/save/"
+            mkdir -p "$saved"
+            mv "$from" "${saved}/"
         fi
     done
     rm -rf "$vanilla" "$tar"
@@ -3043,7 +3096,11 @@ d2launcher.conf d2launcher.conf
 res/patches store
 res/wine64 wine
 EOF
-    [[ ! -f ${dir}/res/d2-patch.zip ]] || rm -rf "${dir}/res"
+    if [[ -f ${dir}/res/d2-patch.zip ]]; then
+        # It holds settings, notifier rules and sounds.
+        [[ ! -d ${dir}/res/d2-stats ]] || mv "${dir}/res/d2-stats" "${backups}/d2-stats-$(stamp)"
+        rm -rf "${dir}/res"
+    fi
 }
 
 # 4.0 named the menu entry of a copy d2launcher.desktop, the name of the package's.
@@ -3089,6 +3146,8 @@ migrate_settings() {
         read -ra words <<<"${values[0]}"
         options+=("${words[@]}")
     fi
+    # 4.x left it in the game folder.
+    rm -f "${game}/sigma-loader.exe"
     settings_template >"${conf}.new"
     set_launch_options "${conf}.new" "${options[*]}"
     set_setting "${conf}.new" channel public "${values[3]}"
@@ -3096,7 +3155,7 @@ migrate_settings() {
     set_setting "${conf}.new" prefix "${home}/wineprefix" "${values[5]}"
     read_settings "${conf}.new" || log "Settings: the new file says: ${problem}"
     [[ ${values[6]} == 'Diablo II.exe' ]] || log "Settings: d2_exe=${values[6]} is gone, the game starts Game.exe"
-    mv -f "$conf" "${conf}.bak"
+    cp -p "$conf" "${conf}.bak"
     mv -f "${conf}.new" "$conf"
     notify 'Settings migrated' "Previous settings in ${conf/#"$HOME"/\~}.bak."
 }
@@ -3247,6 +3306,7 @@ usage() {
 }
 
 main() {
+    local folder
     strict
     places
     case ${1:-} in
@@ -3267,7 +3327,9 @@ main() {
     icon_option=()
     check_requirements
     [[ "$(zenity --version 2>/dev/null)" != [4-9]* ]] || icon_option=(--icon="$icon")
-    mkdir -p "$home" "$backups" "$cache"
+    for folder in "$home" "$backups" "$cache"; do
+        mkdir -p "$folder" || refuse 'Folder not created' "Connect the drive of $(path_text "$folder") or make it writable."
+    done
     if ! only_one; then
         show_notification 'D2Launcher already running' 9>&- &
         return 0

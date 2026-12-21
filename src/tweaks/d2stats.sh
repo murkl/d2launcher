@@ -66,6 +66,7 @@ setup() {
     done
     rm -rf "$dir"
     mv "${dir}.part" "$dir"
+    echo 'Settings: Tweaks › D2Stats › Open'
 }
 
 # The game starts through it with its command, Open with open, the launcher installs it
