@@ -1630,12 +1630,19 @@ game_name() {
     esac
 }
 
-# The head of a tweak as a message.
+# The head of a tweak as a message, with the tweaks it conflicts with, whichever of the
+# two names the other.
 tweak_info() {
-    local description wrapper options others
+    local -A path=()
+    local description wrapper options others name
     mapfile -t others < <(tweak_meta "$2" conflicts)
+    tweak_paths
+    for name in $(tweak_ids); do
+        [[ $name == "$1" ]] || ! tweak_has "${path[$name]}" conflicts "$1" || others+=("$name")
+    done
     description="$(tweak_meta "$2" description)"
-    wrapper="$(tweak_meta "$2" wrapper)"
+    wrapper="$(tweak_program "$1" "$2" wrapper)"
+    wrapper="${wrapper%.disabled}"
     options="$(tweak_meta "$2" options)"
     esc "$(tweak_name "$1")"
     [[ -z $description ]] || printf '\\n\\n%s' "$(esc "$description")"
