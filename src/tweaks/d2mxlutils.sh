@@ -46,6 +46,16 @@ tool() {
 start() {
     if ! ptrace_allowed; then
         echo 'D2MXLUtils not started. It requires kernel.yama.ptrace_scope=0.' >&2
+        local text code='<span background="#808080" background_alpha="25%"> <tt>'
+        printf -v text '%s\n\n%s\n%s\n%s%s</tt> </span>\n\n%s\n%s\n%s%s</tt> </span>' \
+            '<b>D2MXLUtils not started</b>' \
+            '<span foreground="#FFFFFF" background="#C8401A"><b> ⚠ Memory access required </b></span>' \
+            'Allow D2MXLUtils to read the game until the next reboot:' "$code" 'sudo sysctl kernel.yama.ptrace_scope=0' \
+            '<b>Or permanently</b>' 'Every program of the user can then read the memory of all others.' \
+            "$code" "echo 'kernel.yama.ptrace_scope=0' | sudo tee /etc/sysctl.d/99-d2mxlutils.conf"
+        # Markup as in the dialogs of D2Launcher, and the name Proton gives the windows of the
+        # game, so the desktop shows the dialog with them.
+        (exec -a "steam_app_${SteamAppId-}" zenity --info --title='' --width=720 --text="$text") || true
         exec "$@"
     fi
     tool &
@@ -57,11 +67,6 @@ start() {
 # Installs D2MXLUtils into the game folder.
 setup() {
     local dir
-    if ! ptrace_allowed; then
-        echo '! Memory access required: Allow D2MXLUtils to read the game until the next reboot:'
-        echo '    sudo sysctl kernel.yama.ptrace_scope=0'
-        exit 1
-    fi
     dir="${D2_DIR}/d2mxlutils"
     rm -rf "${dir}.part"
     mkdir -p "${dir}.part"
@@ -89,6 +94,9 @@ EOF
         echo '    sudo sysctl kernel.yama.ptrace_scope=0'
         echo 'Or permanently: Every program of the user can then read the memory of all others.'
         echo "    echo 'kernel.yama.ptrace_scope=0' | sudo tee /etc/sysctl.d/99-d2mxlutils.conf"
+    elif ! ptrace_allowed; then
+        echo '! Memory access required: Allow D2MXLUtils to read the game until the next reboot:'
+        echo '    sudo sysctl kernel.yama.ptrace_scope=0'
     fi
 }
 
