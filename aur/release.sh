@@ -12,14 +12,15 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 # makepkg refuses root, which a pipeline's container often is. There it runs as
-# builder, on a copy that holds nothing publish pushes.
+# builder, on a copy that holds nothing publish pushes. builder owns the whole work
+# folder, which mktemp makes for root alone.
 as_builder() {
     if [ "$(id -u)" -ne 0 ]; then
         "$@"
         return
     fi
     id builder >/dev/null 2>&1 || useradd --create-home builder
-    chown -R builder "${work}/build"
+    chown -R builder "$work"
     runuser -u builder -- env HOME=/home/builder "$@"
 }
 

@@ -82,7 +82,7 @@ EOF
     rm -rf "$dir"
     mv "${dir}.part" "$dir"
     if [[ ${XDG_CURRENT_DESKTOP:-} == *GNOME* ]] && ! command -v python3 >/dev/null; then
-        echo '! Python required: Without it, the D2MXLUtils panels on GNOME ignore keys and clicks.'
+        echo '! Python required: Install Python for keys and clicks in the D2MXLUtils panels on GNOME.'
     fi
     if ! ptrace_permanent; then
         echo '! Required after each reboot: Allow D2MXLUtils to read the game:'

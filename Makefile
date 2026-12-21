@@ -49,14 +49,19 @@ uninstall:
 	rm -f "$(DESTDIR)$(PREFIX)/bin/d2launcher" "$(share)/applications/d2launcher.desktop" \
 		"$(share)/icons/hicolor/scalable/apps/d2launcher.svg"
 
-# The AUR package of the pushed tag VERSION. Read back: it answers with VERSION.
-# Its launcher folder becomes the release tarball, which a copy unpacked by hand
-# updates itself from.
+# The AUR package of the pushed tag VERSION. Read back: it answers with VERSION
+# and holds the files of src. Its launcher folder becomes the release tarball, which a
+# copy unpacked by hand updates itself from, read back against that folder.
 package:
 	aur/release.sh package "$(VERSION)"
 	test "$$(dist/aur/root/usr/share/d2launcher/d2launcher --version)" = "$(VERSION)"
+	diff -r -x d2launcher -x LICENSE src dist/aur/root/usr/share/d2launcher
 	tar --sort=name --owner=0 --group=0 --numeric-owner --transform 's,^d2launcher,d2launcher-$(VERSION),' \
 		-C dist/aur/root/usr/share -cf - d2launcher | gzip -9n >"dist/d2launcher-$(VERSION).tar.gz"
+	rm -rf dist/check
+	mkdir dist/check
+	tar -xzf "dist/d2launcher-$(VERSION).tar.gz" -C dist/check
+	diff -r dist/aur/root/usr/share/d2launcher "dist/check/d2launcher-$(VERSION)"
 
 publish:
 	aur/release.sh publish
