@@ -100,7 +100,7 @@ median_xl=true
 # Median XL channel, public or beta.
 channel=public
 
-# File that Median XL updates leave untouched. One per line.
+# File that updates and resets leave unchanged, such as font.mpq. One per line.
 #keep=font.mpq
 
 # Environment variable for the game, as NAME=value. One per line.
@@ -525,10 +525,42 @@ esc() {
     printf '%s' "${text//>/\&gt;}"
 }
 
-# A desktop notification, in the log as well. zenity sends it in the background.
+# A desktop notification, in the log as well: a short title and, where needed, a
+# sentence below.
 notify() {
-    log "$1"
-    ui --notification --text="$1" >/dev/null 2>&1 9>&- &
+    log "$1${2:+. $2}"
+    show_notification "$@" 9>&- &
+}
+
+# Through the freedesktop interface that GNOME, KDE and the others share, with the
+# name and icon of the menu entry. A desktop-entry hint stays out: GNOME then drops
+# the notification together with its sender, which gdbus is for a moment only.
+# It leaves the list once seen, as a new start brings it again. Without a
+# notification service it stays in the log.
+show_notification() {
+    local name output
+    command -v gdbus >/dev/null || return 0
+    name="$(sed -n 's/^Name=//p' "${dir}/d2launcher.desktop")"
+    # The timeout is int32 -1, as gdbus takes a bare -1 for an option.
+    if ! output="$(gdbus call --session --timeout 5 --dest org.freedesktop.Notifications \
+        --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify \
+        "$(variant "$name")" 0 "$(variant "$icon")" "$(variant "$1")" "$(variant "$(markup "${2:-}")")" '@as []' \
+        "{'transient': <true>}" 'int32 -1' 2>&1)"; then
+        log "Notification not shown: ${output%%$'\n'*}"
+    fi
+}
+
+# Text for the markup of a notification body.
+markup() {
+    local text="${1//&/\&amp;}"
+    text="${text//</\&lt;}"
+    printf '%s' "${text//>/\&gt;}"
+}
+
+# A string as GVariant text, for gdbus.
+variant() {
+    local text="${1//\\/\\\\}"
+    printf "'%s'" "${text//\'/\\\'}"
 }
 
 # The reference in the browser at the section given, or its link where no
@@ -839,7 +871,7 @@ game_start() {
     for file in "${game}"/d2launcher/installed-tweaks/*.sh; do
         read -r program <<<"$(tweak_program "$(basename "$file" .sh)" "$file" wrapper)"
         if [[ -n $program ]] && ! (cd "$game" && command -v "$program") >/dev/null; then
-            notify "$(tweak_name "$(basename "$file" .sh)") left out, ${program} not found"
+            notify "$(tweak_name "$(basename "$file" .sh)") left out" "${program} not found."
             continue
         fi
         [[ -z $program ]] || programs+=("$program")
@@ -1721,7 +1753,7 @@ enable_tweak() {
         if tweak_has "${state}/$1.sh" conflicts "$other" || tweak_has "$file" conflicts "$1" ||
             { draws "${state}/$1.sh" && draws "$file"; }; then
             disable_tweak "$other"
-            notify "$(tweak_name "$other") disabled, conflicts with $(tweak_name "$1")"
+            notify "$(tweak_name "$other") disabled" "It conflicts with $(tweak_name "$1")."
         fi
     done
 }
@@ -1877,7 +1909,7 @@ provide_option() {
             { [[ -f $own && -z $(tweak_meta "${path[$id]}" options) ]] && has_option "$own" "$1"; } || continue
         title="$(tweak_name "$id")"
         if [[ -n $(tweak_problem "${path[$id]}") ]]; then
-            notify "${title} left out, tweak invalid"
+            notify "${title} left out" 'The tweak is invalid.'
             continue
         fi
         run_tweak "$title" "${path[$id]}" "${path[$id]%.sh}" || status=$?
@@ -2470,7 +2502,7 @@ notify_update() {
     portable || return 0
     job fetch_release "${run}/newest" 2> >(log_stream launcher) || return 0
     latest="$(cut -f1 "${run}/newest")"
-    [[ $latest == "$(version)" ]] || notify "D2Launcher ${latest} available. Update in Settings."
+    [[ $latest == "$(version)" ]] || notify "D2Launcher ${latest} available" 'Update in Settings.'
 }
 
 # A copy unpacked by hand gets a menu entry of its own, pointing here. Otherwise
@@ -2598,12 +2630,12 @@ saves_menu() {
         rows=()
         for name in "${names[@]}"; do
             read_backup "$name"
-            rows+=("$name" "$date" "$version" "$status" "${characters[$name]:-}")
+            rows+=("$name" "$date" "$version" "${status:+✓}" "${characters[$name]:-}")
         done
         ((${#rows[@]})) || rows=(none 'No backups yet' '' '' '')
         buttons=(--extra-button=Import)
         ! has_saves || buttons=(--extra-button=Export "${buttons[@]}")
-        choice="$(ui_menu --column=File Saves "$BACK" --width=800 --hide-column=1 --column=Date --column=Version --column=Status --column=Characters "${buttons[@]}" "${rows[@]}")"
+        choice="$(ui_menu --column=File Saves "$BACK" --width=800 --hide-column=1 --column=Date --column=Version --column=Protected --column=Characters "${buttons[@]}" "${rows[@]}")"
         case $choice in
         '') return 0 ;;
         none) ;;
@@ -2906,7 +2938,7 @@ set_launch_options() {
         ! renderer "$entry" || found=true
         [[ $entry == -3dfx ]] || rest+=("$entry")
     done
-    "$found" || notify 'Settings migrated. Diablo II starts with -3dfx.'
+    "$found" || notify 'Settings migrated' 'Diablo II starts with -3dfx.'
     set_setting "$file" game_env '' "${env[@]}"
     set_setting "$file" game_wrapper '' "${wrapper[*]}"
     set_setting "$file" game_options '' "${rest[*]}"
@@ -3065,7 +3097,7 @@ migrate_settings() {
     [[ ${values[6]} == 'Diablo II.exe' ]] || log "Settings: d2_exe=${values[6]} is gone, the game starts Game.exe"
     mv -f "$conf" "${conf}.bak"
     mv -f "${conf}.new" "$conf"
-    notify "Settings migrated. Previous settings: ${conf}.bak"
+    notify 'Settings migrated' "Previous settings in ${conf/#"$HOME"/\~}.bak."
 }
 
 # The settings 4.x appends to a file that lacks them, each a line of its own.
@@ -3236,7 +3268,7 @@ main() {
     [[ "$(zenity --version 2>/dev/null)" != [4-9]* ]] || icon_option=(--icon="$icon")
     mkdir -p "$home" "$backups" "$cache"
     if ! only_one; then
-        ui --notification --text='D2Launcher already running.' >/dev/null 2>&1 9>&- &
+        show_notification 'D2Launcher already running' 9>&- &
         return 0
     fi
     rotate_logs

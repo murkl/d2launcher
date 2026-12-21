@@ -244,7 +244,7 @@ How D2Launcher updates depends on how it was installed:
 | --- | --- | --- |
 | `median_xl` | `true` | Median XL on top of Diablo II |
 | `channel` | `public` | Median XL channel, `public` or `beta` |
-| `keep` | empty | File in the game folder that Median XL updates never touch, such as `font.mpq`. One per line |
+| `keep` | empty | File in the game folder that updates and a reset leave unchanged, such as an added `font.mpq`. One per line |
 | `game_env` | empty | Environment variable for the game, such as `PULSE_LATENCY_MSEC=120`. One per line |
 | `game_wrapper` | empty | Program with arguments that starts the game, such as `gamemoderun`. One per line |
 | `game_options` | empty | Extra Diablo II options, such as `-ns` to turn off sound |
@@ -330,6 +330,7 @@ Wine fixme lines are left out.
 | The game shows no picture | Install the OpenGL driver of the graphics card. The log shows what Wine is missing |
 | The Blizzard installer keeps **Agree** greyed out | Install Wine Gecko in the Wine that runs the installer |
 | The window is cut off in COSMIC | Make it float with Super+G |
+| NPCs speak another language than their text | Median XL expects an English Diablo II. Install Diablo II in English |
 
 ## Uninstall
 
