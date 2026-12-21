@@ -2248,19 +2248,33 @@ backup_game() {
     prune_backups
 }
 
-# The 20 newest backups of a game stay, and the last one of each of the 30 last days
-# that have one. A protected one stays and does not count.
+# The 20 newest backups of a game stay, the last one of each of the 30 last days
+# that have one, and the newest one of each version in the store, for a switch
+# back to it. A protected one stays and does not count.
 prune_backups() {
-    local name day last='' count=0 days=0
+    local -A stored=()
+    local name day last='' count=0 days=0 keep date version status tag of
+    for of in public beta; do
+        while IFS= read -r tag; do
+            stored[$tag]=1
+        done < <(versions "$of")
+    done
     while IFS= read -r name; do
         count=$((count + 1))
+        read_backup "$name"
+        keep=''
+        if [[ -n $version && -n ${stored[$version]:-} ]]; then
+            keep=1
+            unset 'stored[$version]'
+        fi
         day="${name: -21:10}"
         if [[ $day != "$last" ]]; then
             last="$day"
             days=$((days + 1))
-            ((days > 30)) || continue
+            ((days > 30)) || keep=1
         fi
-        ((count > 20)) || continue
+        ((count > 20)) || keep=1
+        [[ -z $keep ]] || continue
         rm -f "${saves_backups:?}/${name:?}"
         log "Old saves backup removed: ${name}"
     done < <(list_backups | sed '/-protected\.zip$/d')
@@ -2292,6 +2306,28 @@ backup_characters() {
             if (backup in list) list[backup] = list[backup] ", " name
             else list[backup] = name
         } END { for (backup in list) print backup "\t" list[backup] }'
+}
+
+# The newest backup of the saves of a version.
+version_backup() {
+    local name prefix
+    prefix="$(saves_name "$1-")-"
+    while IFS= read -r name; do
+        [[ $name != "$prefix"* ]] || break
+    done < <(list_backups)
+    [[ $name != "$prefix"* ]] || printf '%s\n' "$name"
+}
+
+# After a switch of version, its newest saves backup, as the game may have changed
+# the saves for the other one.
+restore_version_saves() {
+    local name date version status
+    name="$(version_backup "$1")"
+    [[ -n $name ]] || return 0
+    read_backup "$name"
+    ui_ask "Restore the saves of Median XL $1?$(part Backup "$date")$(part 'Restore replaces' 'Saves of the same name, the others stay')$(part 'Backs up' 'The current saves')" \
+        --ok-label=Restore --cancel-label=Skip || return 0
+    ! replace_saves "${saves_backups}/${name}" 'Restoring the saves' 'Restore failed' || ui_info 'Saves restored'
 }
 
 # Sets date, version and status of the caller to what the name of a backup says.
@@ -2512,7 +2548,12 @@ mxl_menu() {
             ready_game || continue
             [[ $choice != "$(installed_tag)" ]] ||
                 ui_ask "Reinstall Median XL ${choice}?" --ok-label=Reinstall --cancel-label=Cancel || continue
-            apply_version "$choice" || true
+            if [[ $choice != "$installed" ]]; then
+                # Under the name of the version they were played with.
+                ! has_saves || step 'Backing up the saves' 'Saves backup failed' backup_game || continue
+            fi
+            apply_version "$choice" || continue
+            [[ $choice == "$installed" ]] || restore_version_saves "$choice" || true
             ;;
         esac
     done
