@@ -837,9 +837,7 @@ game_start() {
         put options "$entry"
     done < <(split_options "${game_options[@]}")
     for file in "${game}"/d2launcher/installed-tweaks/*.sh; do
-        read -r program <<<"$(tweak_meta "$file" wrapper)"
-        # The name of its own script means the installed copy.
-        [[ $program != "${file##*/}" ]] || program="d2launcher/installed-tweaks/${program}"
+        read -r program <<<"$(tweak_program "$(basename "$file" .sh)" "$file" wrapper)"
         if [[ -n $program ]] && ! (cd "$game" && command -v "$program") >/dev/null; then
             notify "$(tweak_name "$(basename "$file" .sh)") left out, ${program} not found"
             continue
@@ -1419,7 +1417,7 @@ tweak_page() {
     diablo2) needs=false reason='Not available with Median XL' ;;
     esac
     if [[ -n $needs ]]; then
-        ui_ask "$(tweak_info "$id" "$script")$(alert_part "$reason" "Change to $(code "median_xl=<b>${needs}</b>") in the configuration.")" \
+        ui_ask "$(tweak_info "$id" "$script")$(alert_part "$reason" "Set $(code "median_xl=<b>${needs}</b>") in the configuration.")" \
             --width=600 --default-cancel --cancel-label="$BACK" --ok-label=Configuration && edit_settings || true
         return 0
     fi
@@ -1450,8 +1448,12 @@ tweak_page() {
     Enable) resume_tweak "$id" ;;
     Disable) disable_tweak "$id" ;;
     Open | Settings)
-        program="$(tweak_meta "$script" "${answer,,}")"
-        ready_wine && (cd "$(dirname "${game}/${program}")" && run_wine "${program##*/}") || true
+        program="$(tweak_program "$id" "$script" "${answer,,}")"
+        if [[ $program == *.exe ]]; then
+            ready_wine && (cd "$(dirname "${game}/${program}")" && run_wine "${program##*/}") || true
+        else
+            ready_wine && (cd "$game" && with_wine WINE="$wine" "./${program}" "${answer,,}") 2>&1 | log_stream tweak || true
+        fi
         ;;
     Uninstall) uninstall_tweak "$id" ;;
     esac
@@ -1465,7 +1467,7 @@ tweak_actions() {
     actions=()
     # Each of the two buttons has the key of its name.
     for key in Open Settings; do
-        program="$(tweak_meta "$2" "${key,,}")"
+        program="$(tweak_program "$1" "$2" "${key,,}")"
         [[ -z $program || ! -f ${game}/${program} ]] || actions+=("$key")
     done
     case $state in
@@ -1476,6 +1478,18 @@ tweak_actions() {
     esac
     [[ -z $state || -n $3 ]] || actions+=(Reinstall)
     [[ -z $state || ! -f ${game}/d2launcher/installed-tweaks/$1.list ]] || actions+=(Uninstall)
+}
+
+# The program of a tweak, its ID, script and key given, by its path in the game folder.
+# For self the installed copy, enabled or not. Custom tweaks may name themselves <id>.sh.
+tweak_program() {
+    local program
+    program="$(tweak_meta "$2" "$3")"
+    if [[ $program == self || $program == "$1.sh" ]]; then
+        program="d2launcher/installed-tweaks/$1.sh"
+        [[ -f ${game}/${program} ]] || program+=.disabled
+    fi
+    printf '%s' "$program"
 }
 
 # Runs a tweak, its ID and script given, on a game folder set up for its game and shows
@@ -1641,7 +1655,7 @@ script_part() {
     local text
     text="$(path_text "$2")"
     [[ $2 != "$user_tweaks"/* || ! -f ${dir}/tweaks/$1.sh ]] ||
-        text+="\\n$(hint 'Replaces the tweak D2Launcher brings, including its updates')"
+        text+="\\n$(hint 'Replaces the built-in tweak and its updates')"
     part 'Install script' "$text"
 }
 

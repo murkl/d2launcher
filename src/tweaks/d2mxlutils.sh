@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 
 # @name D2MXLUtils
-# @description Notifies of item drops.
+# @description Shows character stats, filters loot and notifies of item drops.
 # @game median-xl
 # @conflicts d2stats
-# @wrapper d2mxlutils.sh
+# @wrapper self
+# @open self
 # @env D2MXLUTILS_VERSION=v1.27.8
 # @download d2mxlutils.AppImage 7805047c47e053ba39c29706e1708ddd136cd398f284ea3f79eb6f975a4de99f https://github.com/synonymouse/D2MXLUtils/releases/download/$D2MXLUTILS_VERSION/d2mxlutils.AppImage
 
@@ -29,20 +30,25 @@ ptrace_permanent() {
     [[ $value == 0 ]]
 }
 
-# Starts D2MXLUtils once and then the game, in the game folder, the game alone where
-# ptrace is limited.
-start() {
+# Starts D2MXLUtils once, in the game folder.
+tool() {
     local here="${PWD}/d2mxlutils"
-    if ! ptrace_allowed; then
-        echo 'D2MXLUtils not started. It requires kernel.yama.ptrace_scope=0.' >&2
-        exec "$@"
-    fi
     # Run in place, without FUSE, the AppImage stays where its updater replaces it.
     # The pipe closes with D2MXLUtils and ends overlay.py.
     BASH_ENV="${here}/apprun.sh" APPIMAGE_EXTRACT_AND_RUN=1 \
         flock -n "${here}/d2mxlutils.lock" "${here}/d2mxlutils.AppImage" \
         </dev/null >"${here}/d2mxlutils.log" 2>&1 \
-        3> >(exec python3 -I "${here}/overlay.py") &
+        3> >(exec python3 -I "${here}/overlay.py")
+}
+
+# Starts D2MXLUtils and then the game, in the game folder, the game alone where ptrace
+# is limited.
+start() {
+    if ! ptrace_allowed; then
+        echo 'D2MXLUtils not started. It requires kernel.yama.ptrace_scope=0.' >&2
+        exec "$@"
+    fi
+    tool &
     # D2MXLUtils takes addresses above 2 GiB for errors, so the game gets lower ones.
     # Remove with a release of https://github.com/synonymouse/D2MXLUtils/pull/20.
     exec setarch --addr-compat-layout "$@"
@@ -76,19 +82,20 @@ EOF
     rm -rf "$dir"
     mv "${dir}.part" "$dir"
     if [[ ${XDG_CURRENT_DESKTOP:-} == *GNOME* ]] && ! command -v python3 >/dev/null; then
-        echo '! Python required: The panels of D2MXLUtils take no keys and clicks on GNOME without it.'
+        echo '! Python required: Without it, the D2MXLUtils panels on GNOME ignore keys and clicks.'
     fi
     if ! ptrace_permanent; then
         echo '! Required after each reboot: Allow D2MXLUtils to read the game:'
         echo '    sudo sysctl kernel.yama.ptrace_scope=0'
-        echo 'Or permanently: Any program of the user can then always read the memory of the others.'
+        echo 'Or permanently: Every program of the user can then read the memory of all others.'
         echo "    echo 'kernel.yama.ptrace_scope=0' | sudo tee /etc/sysctl.d/99-d2mxlutils.conf"
     fi
 }
 
-# The game starts through it with its command, the launcher installs it without arguments.
-if (($#)); then
-    start "$@"
-else
-    setup
-fi
+# The game starts through it with its command, Open with open, the launcher installs it
+# without arguments.
+case ${1-} in
+'') setup ;;
+open) tool ;;
+*) start "$@" ;;
+esac

@@ -6,10 +6,10 @@ Every task runs through `make`.
 
 | Command | Does |
 | --- | --- |
-| `make deps` | Installs what the launcher needs, and the linter, on Arch Linux |
-| `make run` | Starts the launcher against a home in `dist/` |
+| `make deps` | Installs the launcher dependencies and the linter on Arch Linux |
+| `make run` | Starts the launcher with its home in `dist/` |
 | `make lint` | Checks the scripts |
-| `make checksums TWEAKS=d2gl` | Writes the sha256 of the downloads into a tweak, without `TWEAKS` into all |
+| `make checksums TWEAKS=d2gl` | Writes the download checksums into a tweak, into all without `TWEAKS` |
 | `make package VERSION=5.3.0` | Builds the AUR package and the release tarball for a tag |
 | `make publish` | Pushes the package to the AUR |
 | `make clean` | Deletes `dist/` |
@@ -20,24 +20,24 @@ Every task runs through `make`.
 
 Every change follows these rules.
 
-- Keep `VERSION='{{VERSION}}'` in `src/d2launcher`. `make install` stamps the version of a release
+- Keep `VERSION='{{VERSION}}'` in `src/d2launcher`. `make install` sets the release version
 - Change `WINE_TAG`, `WINE_SHA256` and `WINE_VERSION` in `src/d2launcher` together
-- Describe a tweak in `src/tweaks/` in its head, with the keys of **[➜ Custom Tweaks](REFERENCE.md#custom-tweaks)** it needs, in their order
+- Describe each tweak in `src/tweaks/` in its header, with the keys from **[➜ Custom Tweaks](REFERENCE.md#custom-tweaks)** it needs, in the same order
 - Name the folder a tweak adds to the game folder in lowercase, without spaces. Files of the tool keep their names
-- Keep a tweak to itself. Name another one only under `@conflicts`, in both, the launcher acts on it
-- Give a tweak what it needs in the launcher through a key in its head. `src/d2launcher` names none, except to clean up after older releases
+- Keep tweaks independent. Name another tweak only under `@conflicts`, in both tweaks
+- Add a header key when a tweak needs something from the launcher. `src/d2launcher` names no tweak, except to clean up after older releases
 - Name each download of a tweak under `@download`, with its tested version under `@env`
-- Update a tool in three steps: change the version under `@env`, run `make checksums`, test the tweak
-- Put the files a tweak brings into the folder `src/tweaks/<id>`, with the licenses of foreign ones
-- Give a workaround for a fault of other software a comment with its cause and the release that ends it
-- Keep a heading in `docs/REFERENCE.md` for each menu, its help button opens it
+- To update a tool, change the version under `@env`, run `make checksums` and test the tweak
+- Put the files of a tweak into `src/tweaks/<id>`, with the licenses of third-party files
+- Comment each workaround for a bug in other software with its cause and the release that fixes it
+- Keep a heading in `docs/REFERENCE.md` for each menu, since its help button opens it
 
 ## Workflow
 
 Every pull request lands on `main` as one squash commit under its title.
 
 - `make lint` runs on every pull request and on `main`
-- Titles follow **[Conventional Commits](https://www.conventionalcommits.org)** as a short phrase a user understands, such as `fix: saves survive an import`
+- Titles follow **[Conventional Commits](https://www.conventionalcommits.org)**, as a short phrase users understand, such as `fix: saves survive an import`
 - The release notes list these titles
 
 ## Releasing
@@ -48,6 +48,6 @@ Push a version tag on an up-to-date `main` to release. The release workflow runs
 git tag 5.3.0 && git push origin 5.3.0
 ```
 
-- Choose the version by the titles since the last tag: `fix:` raises the patch, `feat:` the minor, `feat!:` the major version
+- Choose the version from the titles since the last tag: `fix:` raises the patch, `feat:` the minor, `feat!:` the major version
 - Restart a failed release with **Re-run failed jobs**
 - Tags never move. A fix after a release gets a new version
