@@ -14,7 +14,7 @@ WEnd
 Local $since = TimerInit()
 While TimerDiff($since) < 2000 And TimerDiff($start) < 40000
 	If Not WinActive("[CLASS:Diablo II]") Then
-		WinActivate("[CLASS:Diablo II]")
+		Activate(WinGetHandle("[CLASS:Diablo II]"))
 		$since = TimerInit()
 	EndIf
 	Sleep(50)
@@ -28,3 +28,22 @@ While WinExists($game)
 	$last = $front
 	Sleep(100)
 WEnd
+
+; WinActivate also attaches its own thread to the one in front, and Wine up to 11.0 cannot
+; undo all three (detach_thread_input in server/queue.c). D2Stats can then stay attached to
+; the game, which never lets go of the mouse.
+Func Activate($window)
+	Local $front = DllCall("user32.dll", "hwnd", "GetForegroundWindow")[0], $game = ThreadOf($window)
+	Local $threads[2] = [DllCall("kernel32.dll", "dword", "GetCurrentThreadId")[0], ThreadOf($front)]
+	For $thread In $threads
+		DllCall("user32.dll", "bool", "AttachThreadInput", "dword", $thread, "dword", $game, "bool", True)
+	Next
+	DllCall("user32.dll", "bool", "SetForegroundWindow", "hwnd", $window)
+	For $thread In $threads
+		DllCall("user32.dll", "bool", "AttachThreadInput", "dword", $thread, "dword", $game, "bool", False)
+	Next
+EndFunc
+
+Func ThreadOf($window)
+	Return DllCall("user32.dll", "dword", "GetWindowThreadProcessId", "hwnd", $window, "ptr", 0)[0]
+EndFunc

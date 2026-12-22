@@ -544,17 +544,17 @@ esc() {
 # sentence below.
 notify() {
     log "$1${2:+. $2}"
-    show_notification "$@" 9>&- &
+    { show_notification "$@" || true; } 9>&- &
 }
 
 # Through the freedesktop interface that GNOME, KDE and the others share, with the
 # name and icon of the menu entry. A desktop-entry hint stays out: GNOME then drops
 # the notification together with its sender, which gdbus is for a moment only.
 # It leaves the list once seen, as a new start brings it again. Without a
-# notification service it stays in the log.
+# notification service it fails and stays in the log.
 show_notification() {
     local name output
-    command -v gdbus >/dev/null || return 0
+    command -v gdbus >/dev/null || return 1
     name="$(sed -n 's/^Name=//p' "${dir}/d2launcher.desktop")"
     # The timeout is int32 -1, as gdbus takes a bare -1 for an option.
     if ! output="$(gdbus call --session --timeout 5 --dest org.freedesktop.Notifications \
@@ -562,6 +562,7 @@ show_notification() {
         "$(variant "$name")" 0 "$(variant "$icon")" "$(variant "$1")" "$(variant "$(markup "${2:-}")")" '@as []' \
         "{'transient': <true>}" 'int32 -1' 2>&1)"; then
         log "Notification not shown: ${output%%$'\n'*}"
+        return 1
     fi
 }
 
@@ -860,6 +861,7 @@ start_game() {
     # Before an update of Median XL, so the name holds the version they were played with.
     ! has_saves || step 'Backing up the saves' 'Saves backup failed' backup_game || true
     ready || return 0
+    reinstall_outdated
     set -m
     backup_while_playing </dev/null >/dev/null 2>&1 9>&- &
     watcher=$!
@@ -894,20 +896,24 @@ saves_at_rest() {
     return 1
 }
 
-# Sets programs and options of the caller to what the game starts with. Programs of the
+# Sets programs and options of the caller to what the game starts with, and left to the
+# tweaks whose program is gone, a line of a message each. Programs of the
 # tweaks stand right before Wine, as they read it from there, and of an option that
 # stands twice the later one wins.
 game_start() {
     local file program entry words line
     programs=("${game_wrapper[@]}")
     options=(-3dfx)
+    left=()
     while IFS= read -r entry; do
         put options "$entry"
     done < <(split_options "${game_options[@]}")
     for file in "${game}"/d2launcher/installed-tweaks/*.sh; do
         read -r program <<<"$(tweak_program "$(basename "$file" .sh)" "$file" wrapper)"
         if [[ -n $program ]] && ! (cd "$game" && command -v "$program") >/dev/null; then
-            notify "$(tweak_name "$(basename "$file" .sh)") left out" "${program} not found."
+            entry="$(tweak_name "$(basename "$file" .sh)")"
+            log "${entry} left out. ${program} not found."
+            left+=("$(esc "$entry"): <tt>$(esc "$program")</tt>")
             continue
         fi
         [[ -z $program ]] || programs+=("$program")
@@ -963,8 +969,10 @@ put() {
 # The game in its folder: game_env, the programs that start it, Wine and the
 # options. A game that fails within ten seconds did not start.
 launch() {
-    local programs=() options=() argv started=$SECONDS status=0
+    local programs=() options=() left=() argv started status=0 line problems
     game_start
+    ((${#left[@]} == 0)) ||
+        ui_error "Tweaks left out$(alert_part 'Program missing' 'Install the program or reinstall the tweak.')$(printf '\\n%s' '' "${left[@]}")"
     # Game.exe has no switch for DirectDraw, only this setting, which -3dfx overrides.
     if [[ " ${options[*]} " == *' -ddraw '* ]] &&
         ! run_wine reg add 'HKCU\Software\Blizzard Entertainment\Diablo II\VideoConfig' /v Render /t REG_DWORD /d 0 /f; then
@@ -973,6 +981,8 @@ launch() {
     fi
     argv=("${game_env[@]}" "${programs[@]}" "$wine" "$1" "${options[@]}")
     log "Starting ${argv[*]}"
+    started=$SECONDS
+    line="$(wc -l <"$logfile")"
     # A pipe would wait for wineserver, which a tool left open, such as a drop notifier,
     # keeps running. So the log runs beside the game, without the lock of this start.
     (cd "$game" && with_wine "${argv[@]}") > >(
@@ -980,9 +990,14 @@ launch() {
         log_stream game || true
     ) 2>&1 || status=$?
     ((status == 0)) || log "Diablo II ended with status ${status}"
+    problems="$(tweak_problems "$line")"
     if ((status != 0 && SECONDS - started < 10)); then
-        ui_error "Diablo II did not start$(log_hint)"
+        ui_error "Diablo II did not start${problems}$(log_hint)"
         return 1
+    elif ((status != 0)); then
+        ui_error "Diablo II ended with an error${problems}$(log_hint)"
+    elif [[ -n $problems ]]; then
+        ui_error "Tweak failed${problems}$(log_hint)"
     fi
 }
 
@@ -1141,7 +1156,7 @@ restore_base() {
 # With -3dfx, Game.exe draws through glide3x.dll. Median XL brings one, for Diablo II
 # alone the tweak that starts the game with -3dfx does.
 ready_glide() {
-    local programs=() options=()
+    local programs=() options=() left=()
     [[ ! -f ${game}/glide3x.dll ]] || return 0
     game_start
     [[ " ${options[*]} " != *' -3dfx '* ]] || provide_option -3dfx
@@ -1521,16 +1536,26 @@ tweak_page() {
     Install | Reinstall) install_tweak "$id" "$script" ;;
     Enable) resume_tweak "$id" ;;
     Disable) disable_tweak "$id" ;;
-    Open)
-        program="$(tweak_program "$id" "$script" open)"
-        if [[ $program == *.exe ]]; then
-            ready_wine && (cd "$(dirname "${game}/${program}")" && run_wine "${program##*/}") || true
-        else
-            ready_wine && (cd "$game" && with_wine WINE="$wine" "./${program}" open) 2>&1 | log_stream tweak || true
-        fi
-        ;;
+    Open) open_tweak "$title" "$(tweak_program "$id" "$script" open)" ;;
     Uninstall) uninstall_tweak "$id" ;;
     esac
+}
+
+# Runs the program of a tweak, its name and the path in the game folder given. One that
+# fails within ten seconds did not open.
+open_tweak() {
+    local title="$1" program="$2" started line status=0
+    ready_wine || return 0
+    log "Opening ${program}"
+    started=$SECONDS
+    line="$(wc -l <"$logfile")"
+    if [[ $program == *.exe ]]; then
+        (cd "$(dirname "${game}/${program}")" && run_wine "${program##*/}") || status=$?
+    else
+        (cd "$game" && with_wine WINE="$wine" "./${program}" open) 2>&1 | log_stream tweak || status=$?
+    fi
+    ((status == 0 || SECONDS - started >= 10)) ||
+        ui_error "$(esc "$title") did not open$(tweak_problems "$line")$(log_hint)"
 }
 
 # Sets actions of the caller to the buttons of a tweak, in the order zenity draws them
@@ -1585,6 +1610,24 @@ install_tweak() {
         ui_error "$(esc "$title") failed with status ${status}${output:+$(part Output "<tt>$(esc "$output")</tt>")}$(log_hint)" --width=600
     fi
     restore_renderer "$id"
+}
+
+# Offers to install the enabled tweaks again that an update of D2Launcher left outdated, as
+# the game starts their old copies.
+reinstall_outdated() {
+    local -A path=()
+    local id outdated=()
+    tweak_paths
+    while IFS= read -r id; do
+        [[ $(tweak_state "$id") == Enabled && -z $(tweak_problem "${path[$id]}") ]] || continue
+        ! tweak_outdated "$id" "${path[$id]}" || outdated+=("$id")
+    done < <(tweak_ids)
+    ((${#outdated[@]})) || return 0
+    ui_ask "Reinstall outdated tweaks?$(part Tweaks "$(esc "$(tweak_names "${outdated[@]}")")")" \
+        --ok-label=Reinstall --cancel-label=Play || return 0
+    for id in "${outdated[@]}"; do
+        install_tweak "$id" "${path[$id]}"
+    done
 }
 
 # Sets path of the caller to the tweaks D2Launcher brings and the custom ones in
@@ -1755,6 +1798,13 @@ tweak_message() {
         fi
     done <"$1"
     message_part
+}
+
+# The steps by hand that tweaks printed into the log after the line given, as paragraphs of
+# a message. Nothing for none.
+tweak_problems() {
+    tweak_message <(tail -n "+$(($1 + 1))" "$logfile" 2>/dev/null |
+        sed -nE 's/^[0-9-]{10} [0-9:]{8}  (game|tweak) +(! [^:]+: )/\2/p')
 }
 
 # The paragraph tweak_message holds, if any.
@@ -3331,7 +3381,7 @@ main() {
         mkdir -p "$folder" || refuse 'Folder not created' "Connect the drive of $(path_text "$folder") or make it writable."
     done
     if ! only_one; then
-        show_notification 'D2Launcher already running' 9>&- &
+        show_notification 'D2Launcher already running' || ui_info 'D2Launcher already running'
         return 0
     fi
     rotate_logs
