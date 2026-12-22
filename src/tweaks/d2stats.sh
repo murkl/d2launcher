@@ -36,8 +36,12 @@ start() {
         tool "$wine" &
         # D2Stats takes the focus and the mouse from the game, the mouse by
         # https://bugs.winehq.org/show_bug.cgi?id=61045.
-        "$wine" AutoIt3.exe front.au3 || echo "D2Stats did not open, status $?"
-    ) </dev/null >"${here}/d2stats.log" 2>&1 &
+        "$wine" AutoIt3.exe front.au3 || {
+            echo "D2Stats did not open, status $?"
+            # D2Launcher shows it after the game.
+            echo '! D2Stats did not open: Check d2stats/d2stats.log in the game folder. A Vulkan driver may be missing.' >&3
+        }
+    ) 3>&2 </dev/null >"${here}/d2stats.log" 2>&1 &
     exec "$@"
 }
 

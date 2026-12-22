@@ -44,6 +44,7 @@ A tweak is a script that changes the game folder. **Reinstall** keeps a disabled
 
 - Each option is set once. An option of a tweak replaces the same one in `game_options` and the default, such as `-ddraw` of cnc-ddraw replaces `-3dfx`
 - Enabling a tweak disables the tweaks it conflicts with, such as cnc-ddraw and D2GL, or D2Stats and D2MXLUtils
+- After an update of D2Launcher, **Play** offers to reinstall outdated tweaks that are enabled
 - If another tweak overwrote the files of cnc-ddraw or D2GL, such as the QOL Mod Pack, they install again automatically. Their settings stay
 
 ### Uninstall
@@ -96,7 +97,7 @@ Both the D2GL of Median XL and the tweak start in fullscreen with sharp upscalin
 
 - Settings in its window, which also updates the tool
 - On GNOME, its panels need Python for keys and clicks, such as the item search with Alt+F
-- It needs permission to read the game's memory. Without it, the tweak does not install and the game starts without it
+- It needs permission to read the game's memory. Without it, a dialog shows the command before the game starts. Run it before choosing **OK**, or the game starts without D2MXLUtils
 
 Most distributions only let a program read the memory of programs it started. Turn this limit off for all programs of the user until the next reboot:
 
@@ -187,6 +188,8 @@ After **Install**, D2Launcher shows what the tweak printed to standard output, o
 | `Label: text` | The text under the label |
 | `! Label: text` | The same, marked as a manual step |
 | Four spaces, then a command | The command below the previous line |
+
+A line `! Label: text` also appears in a dialog if a `@wrapper` program prints it, after the game ends, or if an `@open` program prints it and fails within ten seconds.
 
 ## Saves
 

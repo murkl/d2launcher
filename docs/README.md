@@ -55,6 +55,8 @@ Download `d2launcher-<version>.tar.gz` under **Assets** of the newest **[➜ Rel
 
 ## First Start
 
+Needs internet and free space of twice the Diablo II folder plus a few GB for Wine and Median XL.
+
 1. Copy the Diablo II folder to the computer
 2. Start **Diablo II** from the app menu and choose the folder. D2Launcher copies it and downloads Wine and Median XL
 3. Start the game with **Play**
