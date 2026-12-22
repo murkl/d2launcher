@@ -40,7 +40,7 @@ start() {
             '<b>D2MXLUtils not started</b>' \
             '<span foreground="#FFFFFF" background="#C8401A"><b> ⚠ Memory access required </b></span>' \
             'Allow D2MXLUtils to read the game until the next reboot, then choose OK:' "$code" 'sudo sysctl kernel.yama.ptrace_scope=0' \
-            '<b>Or permanently</b>' 'Every program of the user can then read the memory of all others.' \
+            '<b>Or permanently, from the next boot</b>' 'Every program of the user can then read the memory of all others.' \
             "$code" "echo 'kernel.yama.ptrace_scope=0' | sudo tee /etc/sysctl.d/99-d2mxlutils.conf"
         # Markup as in the dialogs of D2Launcher, and the name Proton gives the windows of the
         # game, so the desktop shows the dialog with them.
@@ -90,7 +90,11 @@ case ${1-} in
 open)
     status=0
     tool || status=$?
-    ((status != 75)) || echo '! Already running: Switch to its window.'
+    case $status in
+    0) ;;
+    75) echo '! Already running: Switch to its window.' ;;
+    *) echo '! Start failed: Check d2mxlutils/d2mxlutils.log in the game folder.' ;;
+    esac
     exit "$status"
     ;;
 *) start "$@" ;;

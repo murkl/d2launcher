@@ -189,7 +189,7 @@ After **Install**, D2Launcher shows what the tweak printed to standard output, o
 | `! Label: text` | The same, marked as a manual step |
 | Four spaces, then a command | The command below the previous line |
 
-A line `! Label: text` also appears in a dialog if a `@wrapper` program prints it, after the game ends, or if an `@open` program prints it and fails within ten seconds.
+A line `! Label: text` also appears in a dialog if a `@wrapper` program prints it, after the game ends, or if an `@open` script prints it and fails within ten seconds.
 
 ## Saves
 
