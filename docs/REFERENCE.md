@@ -64,7 +64,7 @@ A tweak installs a tested version, set in its script under `@env`. To use anothe
 | cnc-ddraw | `CNC_DDRAW_VERSION` | [Releases](https://github.com/FunkyFr3sh/cnc-ddraw/releases) |
 | D2GL | `D2GL_VERSION` | [Releases](https://github.com/bayaraa/d2gl/releases) |
 | D2MXLUtils | `D2MXLUTILS_VERSION` | [Releases](https://github.com/synonymouse/D2MXLUtils/releases) |
-| D2Stats | `D2STATS_VERSION` | [Releases](https://github.com/azadix/D2Stats/releases) |
+| D2Stats | `D2STATS_VERSION` | [Releases](https://github.com/azadix/D2Stats/releases) from 5.1.2 |
 | Offline Tools | `OFFLINE_TOOLS_VERSION` | [Releases](https://github.com/kambala-decapitator/MedianXLOfflineTools/releases) from 0.6.6 |
 | Offline Tools, game data | `OFFLINE_TOOLS_DATA` | `sigma-<version>.zip` of the release above |
 | QOL Mod Pack | `QOL_COMMIT` | Full hash of a [commit](https://github.com/whipowill/d2-plugy-qol/commits/master) |
