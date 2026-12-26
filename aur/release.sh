@@ -58,7 +58,8 @@ package() {
     as_builder env PKGDEST="${work}/build" PKGEXT=.pkg.tar.zst makepkg --dir "${work}/build" --nodeps --noconfirm
     cp "${work}/build"/*.pkg.tar.zst "$out"
     mkdir "${out}/root"
-    bsdtar -xf "$out"/*.pkg.tar.zst -C "${out}/root"
+    # As root, bsdtar would keep a setuid bit the build has set.
+    bsdtar --no-same-owner --no-same-permissions -xf "$out"/*.pkg.tar.zst -C "${out}/root"
 }
 
 # The built package in place of what the AUR has, committed as its maintainer.
