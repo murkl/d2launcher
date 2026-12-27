@@ -10,7 +10,7 @@
   <a href="https://aur.archlinux.org/packages/d2launcher"><img src="https://img.shields.io/aur/version/d2launcher?style=flat-square&label=aur&color=b08d3c" alt="AUR version"></a>
   <a href="https://github.com/murkl/d2launcher/releases/latest"><img src="https://img.shields.io/github/v/release/murkl/d2launcher?style=flat-square&label=release&color=b08d3c" alt="Latest release"></a>
   <a href="https://hosted.weblate.org/engage/d2launcher/"><img src="https://img.shields.io/weblate/progress/d2launcher?style=flat-square&label=weblate&color=b08d3c" alt="Translated on Weblate"></a>
-  <a href="../LICENSE"><img src="https://img.shields.io/badge/license-MIT-b08d3c?style=flat-square" alt="License"></a>
+  <a href="../LICENSE"><img src="https://img.shields.io/github/license/murkl/d2launcher?style=flat-square&color=b08d3c" alt="License"></a>
 </p>
 
 </div>
