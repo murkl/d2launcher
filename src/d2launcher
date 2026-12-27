@@ -137,8 +137,8 @@ tweak_examples() {
 }
 
 # Reads a settings file over the defaults and puts its values in force with the
-# game folder they choose. A mistake leaves the values as they were and is in
-# problem, with its line.
+# game folder they choose. A mistake leaves the values as they were, its
+# line and the rule are in problem.
 read_settings() {
     local n=0 line key value rule words names "${SETTINGS[@]}"
     defaults
@@ -146,7 +146,7 @@ read_settings() {
         n=$((n + 1))
         [[ ! $line =~ ^[[:space:]]*(#|$) ]] || continue
         if [[ ! $line =~ ^[[:space:]]*([A-Za-z0-9_]+)=(.*)$ ]]; then
-            problem="Line ${n}: a setting is setting=value."
+            problem=("$(t 'Line {number}' number "$n")" "$(t 'a setting is setting=value.')")
             return 1
         fi
         key="${BASH_REMATCH[1]}"
@@ -159,22 +159,22 @@ read_settings() {
         rule=''
         case $key in
         median_xl)
-            [[ $value == @(true|false) ]] || rule='median_xl is true or false.'
+            [[ $value == @(true|false) ]] || rule="$(t 'median_xl is true or false.')"
             median_xl="$value"
             ;;
         channel)
-            [[ $value == @(public|beta) ]] || rule='channel is public or beta.'
+            [[ $value == @(public|beta) ]] || rule="$(t 'channel is public or beta.')"
             channel="$value"
             ;;
         keep)
-            [[ $value =~ ^${FILE_NAME}$ ]] || rule='keep is a file name of the game folder, such as font.mpq.'
+            [[ $value =~ ^${FILE_NAME}$ ]] || rule="$(t 'keep is a file name of the game folder, such as font.mpq.')"
             keep+=("$value")
             ;;
         game_env)
             if ! assignment "$value"; then
-                rule='game_env is NAME=value, such as PULSE_LATENCY_MSEC=120.'
+                rule="$(t 'game_env is NAME=value, such as PULSE_LATENCY_MSEC=120.')"
             elif [[ $value == WINEPREFIX=* ]]; then
-                rule='WINEPREFIX is set by prefix.'
+                rule="$(t 'WINEPREFIX is set by prefix.')"
             fi
             game_env+=("$value")
             ;;
@@ -183,13 +183,14 @@ read_settings() {
             ((${#words[@]})) || continue
             words=("${words[@]/#\~\//"${HOME}"/}")
             if [[ $value == *[\;\&\|\<\>\$\`\\\(\)\{\}\"\']* ]]; then
-                rule="${key} runs without a shell. Leave out ; & | < > \$ \` \\ ( ) { } and quotes."
+                rule="$(t '{setting} runs without a shell. Leave out {characters} and quotes.' \
+                    setting "$key" characters '; & | < > $ ` \ ( ) { }')"
             elif [[ " ${words[*]} " == *' %command% '* ]]; then
-                rule="${key} takes no %command%."
+                rule="$(t '{setting} takes no {word}.' setting "$key" word '%command%')"
             elif [[ $key == game_options && ${words[0]} != -* ]]; then
-                rule='game_options starts with -, such as -ns.'
+                rule="$(t 'game_options starts with -, such as -ns.')"
             elif [[ $key == game_wrapper ]] && ! type -P -- "${words[0]}" >/dev/null; then
-                rule="${words[0]} not found."
+                rule="$(t '{program} not found.' program "${words[0]}")"
             fi
             if [[ $key == game_options ]]; then
                 game_options+=("${words[@]}")
@@ -200,41 +201,41 @@ read_settings() {
         wine)
             # A path, so wineserver is found beside it.
             if ! wine="$(type -P -- "$value")"; then
-                rule="${value} not found."
+                rule="$(t '{program} not found.' program "$value")"
             else
                 # A link, such as ~/bin/wine, leads to the folder of wineserver.
                 [[ -x ${wine%/*}/wineserver ]] || wine="$(readlink -f -- "$wine")"
-                [[ -x ${wine%/*}/wineserver ]] || rule="${value} has no wineserver beside it."
+                [[ -x ${wine%/*}/wineserver ]] || rule="$(t '{program} has no wineserver beside it.' program "$value")"
             fi
             ;;
         wine_version)
             [[ $value =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] ||
-                rule="wine_version is a release of Kron4ek's Wine-Builds, such as ${WINE_TAG}."
+                rule="$(t "wine_version is a release of Kron4ek's Wine-Builds, such as {release}." release "$WINE_TAG")"
             wine_version="$value"
             ;;
         prefix)
             if [[ $value != /* ]]; then
-                rule='prefix is an absolute path, such as ~/Games/diablo2.'
+                rule="$(t 'prefix is an absolute path, such as ~/Games/diablo2.')"
             elif [[ ${value%/}/ == @("$wine_home"|"$game"|"$store")/* ]]; then
-                rule='prefix lies in a folder D2Launcher replaces. Move the Wine prefix to another one.'
+                rule="$(t 'prefix lies in a folder D2Launcher replaces. Move the Wine prefix to another one.')"
             fi
             prefix="$value"
             ;;
         tweak_env)
             if ! assignment "$value"; then
-                rule='tweak_env is NAME=value, such as TOOL_VERSION=1.2.'
+                rule="$(t 'tweak_env is NAME=value, such as TOOL_VERSION=1.2.')"
             elif [[ ${value%%=*} == @(D2_DIR|D2_CACHE|D2_VERSION|WINE|WINEPREFIX) ]]; then
-                rule="${value%%=*} is set by D2Launcher."
+                rule="$(t '{variable} is set by D2Launcher.' variable "${value%%=*}")"
             fi
             tweak_env+=("$value")
             ;;
         *)
             printf -v names '%s, ' "${SETTINGS[@]}"
-            rule="unknown setting ${key}. Settings: ${names%, }."
+            rule="$(t 'unknown setting {setting}. Settings: {settings}.' setting "$key" settings "${names%, }")"
             ;;
         esac
         if [[ -n $rule ]]; then
-            problem="Line ${n}: ${rule}"
+            problem=("$(t 'Line {number}' number "$n")" "$rule")
             return 1
         fi
     done <"$1"
@@ -276,7 +277,7 @@ load_settings() {
 
 # What read_settings found: the line, then its rule.
 settings_error() {
-    ui_error "Configuration invalid$(alert_part "${problem%%: *}" "$(esc "${problem#*: }")")"
+    ui_error "$(tm 'Configuration invalid')$(alert_part "$(esc "${problem[0]}")" "$(esc "${problem[1]}")")"
 }
 
 # The settings in an editor. A save is checked first, and a mistake opens the
@@ -285,8 +286,8 @@ edit_settings() {
     local text draft="${run}/settings" checked=false
     cp "$conf" "$draft"
     while true; do
-        text="$(ui --text-info --title=Configuration --width=960 --height=680 --font=monospace \
-            --editable --filename="$draft" --ok-label=Save --cancel-label=Cancel)" || return 1
+        text="$(ui --text-info --title="$(t Configuration)" --width=960 --height=680 --font=monospace \
+            --editable --filename="$draft" --ok-label="$(t Save)" --cancel-label="$(t Cancel)")" || return 1
         # A full drive cuts the draft short, and its rest could pass the check.
         printf '%s\n' "$text" >"$draft" || break
         ! blank "$draft" || settings_template >"$draft" || break
@@ -299,10 +300,84 @@ edit_settings() {
     if ! "$checked" || ! cp "$draft" "${conf}.part" || ! mv -f "${conf}.part" "$conf"; then
         # The settings in force stay those of the file.
         read_settings "$conf" || true
-        ui_error "Configuration not saved$(part File "$(path_text "$conf")")"
+        ui_error "$(tm 'Configuration not saved')$(part "$(tm File)" "$(path_text "$conf")")"
         return 1
     fi
-    notify 'Configuration saved'
+    notify "$(t 'Configuration saved')"
+}
+
+# ////////////////////////////////////////////////////////////////////////////
+# LANGUAGE
+# ////////////////////////////////////////////////////////////////////////////
+
+# A text of the interface, English in the source, its {name}s filled with the names and
+# values after it. With a translation it holds both, as \x02English\x03translation\x04:
+# dialogs and notifications show the second, the log and comparisons take the first.
+t() {
+    both "$1" "$(translation "$1")" "${@:2}"
+}
+
+# t for the markup of a dialog. The values are markup, the text is not.
+tm() {
+    both "$(esc "$1")" "$(esc "$(translation "$1")")" "${@:2}"
+}
+
+both() {
+    local text own
+    text="$(fill english "$1" "${@:3}")"
+    own="$(fill translated "$2" "${@:3}")"
+    [[ $text == "$own" ]] || text=$'\x02'"${text}"$'\x03'"${own}"$'\x04'
+    printf '%s' "$text"
+}
+
+# The text in the language of the user, or as it is without gettext or a translation. One
+# that zenity would read as an option or that breaks a line or a mark of both counts as none.
+translation() {
+    local own
+    own="$(TEXTDOMAINDIR="${dir}/tweaks/locale" gettext -d d2launcher -- "$1" 2>/dev/null)" || own="$1"
+    [[ $own != -* && ${own//$'\n'/} != *[[:cntrl:]]* && ($own != *$'\n'* || $1 == *$'\n'*) ]] || own="$1"
+    printf '%s' "$own"
+}
+
+# Fills the {name}s of a text with the names and values after it, in the language given
+# first. A name without a value stays, and a value is never searched for names.
+fill() {
+    local rest="$2" text='' name value language="$1"
+    local -A values=()
+    shift 2
+    while (($#)); do
+        value="$2"
+        "$language" value
+        values[$1]="$value"
+        shift 2
+    done
+    while [[ $rest =~ ^([^{]*)\{([a-z]+)\}(.*)$ ]]; do
+        name="${BASH_REMATCH[2]}" rest="${BASH_REMATCH[3]}"
+        text+="${BASH_REMATCH[1]}${values[$name]-"{${name}}"}"
+    done
+    printf '%s' "${text}${rest}"
+}
+
+# Reduces the variable named to the English of the texts in it, or to their translation.
+english() {
+    one_language "$1" english
+}
+
+translated() {
+    one_language "$1" translated
+}
+
+one_language() {
+    local -n _string="$1"
+    local _rest="$_string" _text='' _both
+    while [[ $_rest == *$'\x02'* ]]; do
+        _text+="${_rest%%$'\x02'*}"
+        _both="${_rest#*$'\x02'}"
+        _rest="${_both#*$'\x04'}"
+        _both="${_both%%$'\x04'*}"
+        if [[ $2 == english ]]; then _text+="${_both%%$'\x03'*}"; else _text+="${_both#*$'\x03'}"; fi
+    done
+    _string="${_text}${_rest}"
 }
 
 # ////////////////////////////////////////////////////////////////////////////
@@ -312,7 +387,9 @@ edit_settings() {
 # A line of the log: the time, where it comes from, what happened. The sources
 # are launcher, wine, game and tweak.
 log() {
-    printf '%(%F %T)T  %-8s  %s\n' -1 "${2:-launcher}" "$1" >>"$logfile"
+    local text="$1"
+    english text
+    printf '%(%F %T)T  %-8s  %s\n' -1 "${2:-launcher}" "$text" >>"$logfile"
 }
 
 # Every line of a stream into the log, under the source named.
@@ -324,7 +401,7 @@ log_stream() {
 }
 
 log_hint() {
-    part Log "$(path_text "$logfile")"
+    part "$(tm Log)" "$(path_text "$logfile")"
 }
 
 # Each start writes a log of its own. The four before it stay as .1 to .4 and
@@ -361,7 +438,47 @@ log_system() {
 # entry and other zenity windows keep their own icon. zenity 4 shows the icon
 # in a dialog, older versions have no option for it.
 ui() {
-    (exec -a "$APP_ID" zenity --title='' "${icon_option[@]}" "$@")
+    local shown=()
+    labels "$@"
+    (exec -a "$APP_ID" zenity --title='' "${icon_option[@]}" "${shown[@]}")
+}
+
+# Sets shown of the caller to the arguments of a dialog in the language of the user. zenity
+# answers with the text of a button or cell alone, so one whose translation is the text of
+# another stays English.
+labels() {
+    local arg text own button label='^(--(extra-button|ok-label|cancel-label)=)?([^-].*)?$'
+    local -A owner=()
+    for arg; do
+        english arg
+        [[ ! $arg =~ $label ]] || owner["=${BASH_REMATCH[3]}"]="${BASH_REMATCH[3]}"
+    done
+    for arg; do
+        text="$arg" own="$arg"
+        english text
+        translated own
+        if [[ $own =~ $label ]]; then
+            button="${BASH_REMATCH[1]}"
+            [[ ${owner["=${own#"$button"}"]-"${text#"$button"}"} == "${text#"$button"}" ]] || own="$text"
+            owner["=${own#"$button"}"]="${text#"$button"}"
+        fi
+        shown+=("$own")
+    done
+}
+
+# The English text of the button or cell zenity answered with, the arguments of the dialog
+# after it.
+pick() {
+    local shown=() arg n=0
+    labels "${@:2}"
+    for arg in "${@:2}"; do
+        if [[ ${shown[n]#--extra-button=} == "$1" ]]; then
+            english arg
+            printf '%s' "${arg#--extra-button=}"
+            return
+        fi
+        n=$((n + 1))
+    done
 }
 
 ui_info() {
@@ -376,27 +493,38 @@ ui_error() {
 # any case, unless its folder takes nothing.
 ui_message() {
     local title body
-    title="$(plain "${2%%\\n\\n*}")"
-    body="$(plain "${2#"${2%%\\n\\n*}"}")"
+    message_text english "$2"
     { mkdir -p "$logs" && log "${title}${body:+. ${body}}"; } 2>/dev/null || true
     if command -v zenity >/dev/null; then
         ui "$1" --width=420 --text="$(headline "$2")" "${@:3}" || true
     else
+        message_text translated "$2"
         show_notification "$title" "$body" 2>/dev/null || true
     fi
 }
 
-# The text of a dialog on one line: without markup and the path of the log, each
-# heading with a colon. An escaped backslash waits as \x01, so it starts no \n.
+# Sets title and body of the caller to the text of a dialog in the language given first,
+# without the path of the log.
+message_text() {
+    local text="${2%"$(log_hint)"}"
+    "$1" text
+    title="$(plain "${text%%\\n\\n*}")"
+    body="$(plain "${text#"${text%%\\n\\n*}"}")"
+}
+
+# The text of a dialog on one line: without markup, each heading with a colon. An
+# escaped backslash waits as \x01, so it starts no \n.
 plain() {
-    local text="${1%"$(log_hint)"}"
     sed -Ez -e 's/\\\\/\x01/g' -e 's/<b> ⚠ ([^<]*) <\/b><\/span>\\n/\1: /g' -e 's/<b>([^<]*)<\/b>\\n/\1: /g' \
         -e 's/<[^>]*>//g' -e 's/\.?(\\n){2}/. /g' -e 's/(\\n|[[:space:]])+/ /g' -e 's/^[. ]+//; s/ +$//' \
-        -e 's/&lt;/</g; s/&gt;/>/g; s/&amp;/\&/g; s/\x01/\\/g' <<<"$text"
+        -e 's/&lt;/</g; s/&gt;/>/g; s/&amp;/\&/g; s/\x01/\\/g' <<<"$1"
 }
 
 ui_ask() {
-    ui --question --width=420 --text="$(headline "$1")" "${@:2}"
+    local answer status=0
+    answer="$(ui --question --width=420 --text="$(headline "$1")" "${@:2}")" || status=$?
+    pick "$answer" "${@:2}"
+    return "$status"
 }
 
 # A message with its first paragraph in bold.
@@ -452,13 +580,17 @@ ui_menu() {
         shift
     fi
     title="$1" back="$2"
+    english title
+    column="${column:-$1}"
     shift 2
+    set -- --ok-label="$(t Ok)" --cancel-label="$back" "$@" --extra-button='?'
     [[ $title == Menu ]] || section="${title,,}"
     while true; do
-        choice="$(ui_list "${column:-$title}" --ok-label=Ok --cancel-label="$back" "$@" --extra-button='?')" || true
+        choice="$(ui_list "$column" "$@")" || true
         [[ $choice == '?' ]] || break
         open_docs "${section// /-}"
     done
+    choice="$(pick "$choice" "$@")"
     log "${title}: ${choice:-${back}}"
     printf '%s' "$choice"
 }
@@ -472,10 +604,10 @@ header() {
     else
         name='DIABLO II'
         installed="$(d2_version)"
-        [[ ! -d $game ]] || installed="${installed:-unknown}"
+        [[ ! -d $game ]] || installed="${installed:-$(t unknown)}"
     fi
     printf '<span font_family="monospace" font="9"><b><span foreground="%s">D2LAUNCHER | %s</span>\n<span alpha="76%%">%s  | %s\nWINE       | %s</span></b></span>' \
-        "$ACCENT" "$(esc "$(version)")" "$name" "$(esc "${installed:-not installed}")" "$(esc "$(wine_name)")"
+        "$ACCENT" "$(esc "$(version)")" "$name" "$(esc "${installed:-$(t 'not installed')}")" "$(esc "$(wine_name)")"
 }
 
 # Runs a command as a job behind a progress dialog and returns its status, 130
@@ -582,13 +714,15 @@ notify() {
 # It leaves the list once seen, as a new start brings it again. Without a
 # notification service it fails and stays in the log.
 show_notification() {
-    local name output
+    local name output title="$1" body="${2:-}"
+    translated title
+    translated body
     command -v gdbus >/dev/null || return 1
     name="$(sed -n 's/^Name=//p' "${dir}/d2launcher.desktop")"
     # The timeout is int32 -1, as gdbus takes a bare -1 for an option.
     if ! output="$(gdbus call --session --timeout 5 --dest org.freedesktop.Notifications \
         --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify \
-        "$(variant "$name")" 0 "$(variant "$icon")" "$(variant "$1")" "$(variant "$(markup "${2:-}")")" '@as []' \
+        "$(variant "$name")" 0 "$(variant "$icon")" "$(variant "$title")" "$(variant "$(markup "$body")")" '@as []' \
         "{'transient': <true>, 'image-path': <$(variant "$icon")>}" 'int32 -1' 2>&1)"; then
         log "Notification not shown: ${output%%$'\n'*}"
         return 1
@@ -615,7 +749,7 @@ open_docs() {
     if command -v xdg-open >/dev/null; then
         xdg-open "$url" >/dev/null 2>&1 9>&- &
     else
-        ui_info "Reference\n\n${url}"
+        ui_info "$(tm Reference)\n\n${url}"
     fi
 }
 
@@ -627,7 +761,7 @@ open_docs() {
 # other by the version it reports.
 wine_name() {
     local name
-    name="$("$wine" --version 2>/dev/null)" || name='not installed'
+    name="$("$wine" --version 2>/dev/null)" || name="$(t 'not installed')"
     if [[ $wine == "${wine_home}/bin/wine" ]] && wine_current; then
         name="$(release_name)"
     fi
@@ -713,27 +847,27 @@ run_wine() {
 # release than wine_version is replaced. Before another Wine than the last one
 # updates the prefix, the savegames go into the backup folder.
 ready_wine() {
-    local action=(--init 'Setting up Wine' 'Wine prefix setup failed')
+    local action=(--init "$(t 'Setting up Wine')" "$(tm 'Wine prefix setup failed')")
     if [[ $wine == "${wine_home}/bin/wine" ]] && ! wine_current; then
-        step 'Downloading Wine' 'Wine installation failed' install_wine || return 1
+        step "$(t 'Downloading Wine')" "$(tm 'Wine installation failed')" install_wine || return 1
     fi
     if ! prefix_current; then
-        ! has_saves || step 'Backing up the saves' 'Saves backup failed' backup_saves || return 1
+        ! has_saves || step "$(t 'Backing up the saves')" "$(tm 'Saves backup failed')" backup_saves || return 1
         [[ ! -f ${prefix}/system.reg ]] ||
-            action=(--update 'Updating the Wine prefix' 'Wine prefix update failed')
+            action=(--update "$(t 'Updating the Wine prefix')" "$(tm 'Wine prefix update failed')")
         if ! step --no-cancel "${action[@]:1}" setup_prefix "${action[0]}"; then
             with_wine "${wine%/*}/wineserver" -k || true
             return 1
         fi
     fi
     if ! game_on_win7; then
-        ui_error "Windows version setup failed$(log_hint)"
+        ui_error "$(tm 'Windows version setup failed')$(log_hint)"
         return 1
     fi
     log "Wine: $("$wine" --version 2>/dev/null) at ${wine}"
     # Median XL fails with "Generic bad character" until its save folder exists.
     if [[ $median_xl == true ]] && ! mkdir -p "$(saves)/save"; then
-        ui_error "Save folder missing$(alert_part 'Drive missing' "Connect the drive of $(path_text "$(saves)/save") or delete the link.")"
+        ui_error "$(tm 'Save folder missing')$(alert_part "$(tm 'Drive missing')" "$(tm 'Connect the drive of {folder} or delete the link.' folder "$(path_text "$(saves)/save")")")"
         return 1
     fi
 }
@@ -836,16 +970,16 @@ has_files() {
 run_program() {
     local file
     ready_wine || return 0
-    file="$(ui_file "$HOME" --file-filter='Programs | *.exe *.msi')" || return 0
+    file="$(ui_file "$HOME" --file-filter="$(t Programs) | *.exe *.msi")" || return 0
     run_wine start /unix "$file" || true
 }
 
 reinstall_wine() {
     local note=''
-    wine_current || note='\n\nThis also updates the Wine prefix at the next start. The saves are backed up first.'
-    ui_ask "Download Wine again?${note}$(part Installed "$(esc "$(wine_name)")")$(part Download "$(esc "$(release_name)")")" --ok-label=Download --cancel-label=Cancel || return 0
-    step 'Downloading Wine' 'Wine installation failed' install_wine || return 0
-    notify 'Wine installed'
+    wine_current || note="\n\n$(tm 'This also updates the Wine prefix at the next start. The saves are backed up first.')"
+    ui_ask "$(tm 'Download Wine again?')${note}$(part "$(tm Installed)" "$(esc "$(wine_name)")")$(part "$(tm Download)" "$(esc "$(release_name)")")" --ok-label="$(t Download)" --cancel-label="$(t Cancel)" || return 0
+    step "$(t 'Downloading Wine')" "$(tm 'Wine installation failed')" install_wine || return 0
+    notify "$(t 'Wine installed')"
 }
 
 # ////////////////////////////////////////////////////////////////////////////
@@ -866,8 +1000,8 @@ ready_mxl() {
     if [[ $median_xl == false ]]; then
         [[ -n $(installed_tag) ]] || return 0
         ready_base || return 1
-        rebuild_game 'Removing Median XL' 'Median XL removal failed' '' || return 1
-        notify 'Median XL removed'
+        rebuild_game "$(t 'Removing Median XL')" "$(tm 'Median XL removal failed')" '' || return 1
+        notify "$(t 'Median XL removed')"
         return 0
     fi
     mapfile -t tags < <(versions "$channel")
@@ -884,11 +1018,11 @@ start_game() {
     saved="$(saves)"
     # The game would start without its characters.
     if [[ -L $saved && ! -e $saved ]]; then
-        ui_error "Save folder missing$(alert_part 'Drive missing' "Connect the drive of $(path_text "$saved") or delete the link.")"
+        ui_error "$(tm 'Save folder missing')$(alert_part "$(tm 'Drive missing')" "$(tm 'Connect the drive of {folder} or delete the link.' folder "$(path_text "$saved")")")"
         return 0
     fi
     # Before an update of Median XL, so the name holds the version they were played with.
-    ! has_saves || step 'Backing up the saves' 'Saves backup failed' backup_game || true
+    ! has_saves || step "$(t 'Backing up the saves')" "$(tm 'Saves backup failed')" backup_game || true
     ready || return 0
     reinstall_outdated
     set -m
@@ -899,7 +1033,7 @@ start_game() {
     kill -- -"$watcher" 2>/dev/null || true
     wait "$watcher" 2>/dev/null || true
     ((status == 0)) || return 0
-    ! has_saves || step 'Backing up the saves' 'Saves backup failed' backup_game || true
+    ! has_saves || step "$(t 'Backing up the saves')" "$(tm 'Saves backup failed')" backup_game || true
     exit 0
 }
 
@@ -1001,11 +1135,11 @@ launch() {
     local programs=() options=() left=() argv started status=0 line problems
     game_start
     ((${#left[@]} == 0)) ||
-        ui_error "Tweaks left out$(alert_part 'Program missing' 'Install the program or reinstall the tweak.')$(printf '\\n%s' '' "${left[@]}")"
+        ui_error "$(tm 'Tweaks left out')$(alert_part "$(tm 'Program missing')" "$(tm 'Install the program or reinstall the tweak.')")$(printf '\\n%s' '' "${left[@]}")"
     # Game.exe has no switch for DirectDraw, only this setting, which -3dfx overrides.
     if [[ " ${options[*]} " == *' -ddraw '* ]] &&
         ! run_wine reg add 'HKCU\Software\Blizzard Entertainment\Diablo II\VideoConfig' /v Render /t REG_DWORD /d 0 /f; then
-        ui_error "Renderer setup failed$(log_hint)"
+        ui_error "$(tm 'Renderer setup failed')$(log_hint)"
         return 1
     fi
     argv=("${game_env[@]}" "${programs[@]}" "$wine" "$1" "${options[@]}")
@@ -1021,12 +1155,12 @@ launch() {
     ((status == 0)) || log "Diablo II ended with status ${status}"
     problems="$(tweak_problems "$line")"
     if ((status != 0 && SECONDS - started < 10)); then
-        ui_error "Diablo II did not start${problems}$(log_hint)"
+        ui_error "$(tm 'Diablo II did not start')${problems}$(log_hint)"
         return 1
     elif ((status != 0)); then
-        ui_error "Diablo II ended with an error${problems}$(log_hint)"
+        ui_error "$(tm 'Diablo II ended with an error')${problems}$(log_hint)"
     elif [[ -n $problems ]]; then
-        ui_error "Tweak failed${problems}$(log_hint)"
+        ui_error "$(tm 'Tweak failed')${problems}$(log_hint)"
     fi
 }
 
@@ -1037,8 +1171,8 @@ ready_game() {
     [[ -d $game || ! -d ${game}.old ]] || mv "${game}.old" "$game"
     [[ ! -d $game ]] || return 0
     if [[ -f $base_list ]] &&
-        ui_ask 'Restore Diablo II?\n\nThe game folder is missing. D2Launcher holds a copy.' --ok-label=Restore --cancel-label='Choose a Folder'; then
-        step --no-cancel 'Restoring Diablo II' 'Restore failed' restore_base
+        ui_ask "$(tm 'Restore Diablo II?')\n\n$(tm 'The game folder is missing. D2Launcher holds a copy.')" --ok-label="$(t Restore)" --cancel-label="$(t 'Choose a Folder')"; then
+        step --no-cancel "$(t 'Restoring Diablo II')" "$(tm 'Restore failed')" restore_base
         return
     fi
     setup_game
@@ -1048,19 +1182,19 @@ ready_game() {
 # prefix and Median XL with its store about 3.5 GB.
 setup_game() {
     local from
-    ui_info "Diablo II with Lord of Destruction required$(alert_part 'Folder required' 'Choose the Diablo II folder. D2Launcher copies it.')"
+    ui_info "$(tm 'Diablo II with Lord of Destruction required')$(alert_part "$(tm 'Folder required')" "$(tm 'Choose the Diablo II folder. D2Launcher copies it.')")"
     choose_game 2 3500000000 || return 1
-    step 'Copying Diablo II' 'Diablo II copy failed' copy_game "$from" || return 1
-    notify 'Diablo II set up'
+    step "$(t 'Copying Diablo II')" "$(tm 'Diablo II copy failed')" copy_game "$from" || return 1
+    notify "$(t 'Diablo II set up')"
 }
 
 # Diablo II in the store for a game folder copied before the store kept it.
 ready_base() {
     local from
     [[ ! -f $base_list ]] || return 0
-    ui_info "Original Diablo II required$(alert_part 'Folder required' 'Choose the folder with Lord of Destruction once. D2Launcher keeps a copy.')"
+    ui_info "$(tm 'Original Diablo II required')$(alert_part "$(tm 'Folder required')" "$(tm 'Choose the folder with Lord of Destruction once. D2Launcher keeps a copy.')")"
     choose_game 1 0 || return 1
-    step 'Copying Diablo II' 'Diablo II copy failed' store_base "$from"
+    step "$(t 'Copying Diablo II')" "$(tm 'Diablo II copy failed')" store_base "$from"
 }
 
 # Sets from of the caller to an installation, opened on one it finds. The space
@@ -1072,28 +1206,28 @@ choose_game() {
     from="$(ui_file "${found:-$HOME}" --directory)" || return 1
     from="${from%/}"
     if [[ ${home}/ == "${from}"/* || ${from}/ == "${home}"/* ]]; then
-        ui_error "Folder not usable$(alert_part 'Overlaps the D2Launcher folder' 'Choose the Diablo II folder.')$(part 'Chosen folder' "$(path_text "$from")")$(part 'D2Launcher folder' "$(path_text "$home")")"
+        ui_error "$(tm 'Folder not usable')$(alert_part "$(tm 'Overlaps the D2Launcher folder')" "$(tm 'Choose the Diablo II folder.')")$(part "$(tm 'Chosen folder')" "$(path_text "$from")")$(part "$(tm 'D2Launcher folder')" "$(path_text "$home")")"
         return 1
     fi
     if [[ -z $(find "$from" -maxdepth 1 -iname 'diablo ii.exe' -print -quit) ]]; then
-        ui_error "Folder not usable$(alert_part 'Diablo II.exe not found' 'Choose the Diablo II folder.')$(part 'Chosen folder' "$(path_text "$from")")"
+        ui_error "$(tm 'Folder not usable')$(alert_part "$(tm 'Diablo II.exe not found')" "$(tm 'Choose the Diablo II folder.')")$(part "$(tm 'Chosen folder')" "$(path_text "$from")")"
         return 1
     fi
     missing="$(missing_mpqs "$from")"
-    if [[ -n $missing ]] && ! ui_ask "Use the incomplete folder?$(alert_part 'Installation incomplete' 'Diablo II asks for its disc without these files. Choose a full installation.')$(part 'Missing files' "<tt>${missing% }</tt>")" \
-        --ok-label='Use Anyway' --cancel-label="$BACK" --default-cancel; then
+    if [[ -n $missing ]] && ! ui_ask "$(tm 'Use the incomplete folder?')$(alert_part "$(tm 'Installation incomplete')" "$(tm 'Diablo II asks for its disc without these files. Choose a full installation.')")$(part "$(tm 'Missing files')" "<tt>${missing% }</tt>")" \
+        --ok-label="$(t 'Use Anyway')" --cancel-label="$BACK" --default-cancel; then
         return 1
     fi
     if find "$from" -maxdepth 1 -printf '%f\n' | with_mxl &&
-        ! ui_ask "Use the folder with Median XL?$(alert_part 'Contains Median XL' 'Choose a folder without it to play Diablo II alone.')" \
-            --ok-label='Use Anyway' --cancel-label="$BACK" --default-cancel; then
+        ! ui_ask "$(tm 'Use the folder with Median XL?')$(alert_part "$(tm 'Contains Median XL')" "$(tm 'Choose a folder without it to play Diablo II alone.')")" \
+            --ok-label="$(t 'Use Anyway')" --cancel-label="$BACK" --default-cancel; then
         return 1
     fi
     need="$(du -sb "$from" | cut -f1)"
     need=$((need * copies + extra))
     free="$(df --output=avail -B1 "$home" | tail -n 1)"
     if ((free < need)); then
-        ui_error "Diablo II not copied$(alert_part 'Not enough disk space' "Free up $(gigabytes "$((need - free))").")$(part Required "$(gigabytes "$need") in $(path_text "$home")")$(part Available "$(gigabytes "$free" --round=down)")"
+        ui_error "$(tm 'Diablo II not copied')$(alert_part "$(tm 'Not enough disk space')" "$(tm 'Free up {size}.' size "$(gigabytes "$((need - free))")")")$(part "$(tm Required)" "$(tm '{size} in {folder}' size "$(gigabytes "$need")" folder "$(path_text "$home")")")$(part "$(tm Available)" "$(gigabytes "$free" --round=down)")"
         return 1
     fi
 }
@@ -1232,7 +1366,8 @@ d2_version() {
     [[ ! -f $base_list ]] || sum="$(awk 'tolower($2) == "game.exe" { print $1 }' "$base_list")"
     [[ -z $sum ]] || file="${store}/files/${sum}"
     [[ -f $file ]] || return 0
-    mapfile -t at < <(LC_ALL=C grep -aboF $'\xbd\x04\xef\xfe' "$file" | LC_ALL=C cut -d : -f 1)
+    # printf, as xgettext refuses $'' with bytes that are no UTF-8.
+    mapfile -t at < <(LC_ALL=C grep -aboF "$(printf '\xbd\x04\xef\xfe')" "$file" | LC_ALL=C cut -d : -f 1)
     ((${#at[@]})) || return 0
     read -r minor _ build patch < <(od -An -v -tu2 -j $((at[0] + 8)) -N 8 "$file")
     case "${minor}.${patch}.${build}" in
@@ -1249,26 +1384,26 @@ d2_version() {
 newest_mxl() {
     local play="$1" latest installed status=0
     installed="$(installed_tag)"
-    ui_progress 'Checking for Median XL updates' fetch_manifest || status=$?
+    ui_progress "$(t 'Checking for Median XL updates')" fetch_manifest || status=$?
     if ((status != 0)); then
         [[ $play == false || -z $installed ]] || return 0
-        ((status == 130)) || ui_error "Median XL server unreachable$(log_hint)"
+        ((status == 130)) || ui_error "$(tm 'Median XL server unreachable')$(log_hint)"
         return 1
     fi
     latest="$(jq -r .tag "${run}/manifest.json")"
     if [[ $latest == "$installed" ]]; then
-        [[ $play == true ]] || ui_info "Median XL ${installed} is up to date"
+        [[ $play == true ]] || ui_info "$(tm 'Median XL {version} is up to date' version "$installed")"
         return 0
     fi
     if [[ -n $installed ]]; then
         if [[ $play == true ]]; then
-            ui_ask "Update to Median XL ${latest}?" --ok-label=Update --cancel-label="Play ${installed}" || return 0
+            ui_ask "$(tm 'Update to Median XL {version}?' version "$latest")" --ok-label="$(t Update)" --cancel-label="$(t 'Play {version}' version "$installed")" || return 0
         else
-            ui_ask "Update to Median XL ${latest}?" --ok-label=Update --cancel-label=Later || return 0
+            ui_ask "$(tm 'Update to Median XL {version}?' version "$latest")" --ok-label="$(t Update)" --cancel-label="$(t Later)" || return 0
         fi
     fi
-    step "Downloading Median XL ${latest}" "Median XL ${latest} download failed" store_version "$latest" ||
-        status=$?
+    step "$(t 'Downloading Median XL {version}' version "$latest")" \
+        "$(tm 'Median XL {version} download failed' version "$latest")" store_version "$latest" || status=$?
     if ((status != 0)); then
         [[ $play == true && -n $installed && $status != 130 ]] && return 0
         return 1
@@ -1299,7 +1434,7 @@ valid_list() {
 # file the game holds already is copied from there, any other is downloaded,
 # and each is checked against its sha1.
 store_version() {
-    local tag="$1" manifest="${run}/manifest.json" sum name url file n=0 total
+    local tag="$1" manifest="${run}/manifest.json" sum name url file n=0 total text
     mkdir -p "${store}/files"
     total="$(jq '.files | length' "$manifest")"
     while IFS=$'\t' read -r sum name url; do
@@ -1310,7 +1445,9 @@ store_version() {
         if [[ -f ${game}/${name} && "$(sha1 "${game}/${name}")" == "$sum" ]]; then
             cp --reflink=auto "${game}/${name}" "${file}.part"
         else
-            echo "# Downloading ${name}, file ${n} of ${total}"
+            text="$(tm 'Downloading {file}, file {number} of {total}' file "$(esc "$name")" number "$n" total "$total")"
+            translated text
+            echo "# ${text}"
             fetch -o "${file}.part" "$url"
         fi
         if [[ "$(sha1 "${file}.part")" != "$sum" ]]; then
@@ -1333,27 +1470,29 @@ sha1() {
 # Replace is chosen, and one that keep names stays in any case. Where Median XL
 # is not installed, the game folder is built anew with it, as a reset does.
 apply_version() {
-    local tag="$1" answer own mine=()
+    local tag="$1" doing failed finished answer own mine=()
+    doing="$(t 'Installing Median XL {version}' version "$tag")"
+    failed="$(tm 'Median XL {version} installation failed' version "$tag")"
+    finished="$(t 'Median XL {version} installed' version "$tag")"
     if [[ ! -f ${game}/d2launcher/median-xl.sha1 ]]; then
         ready_base || return 1
-        rebuild_game "Installing Median XL ${tag}" "Median XL ${tag} installation failed" "$tag" || return 1
-        notify "Median XL ${tag} installed"
+        rebuild_game "$doing" "$failed" "$tag" || return 1
+        notify "$finished"
         return 0
     fi
     own="$(own_files "$tag")" || return 1
     [[ -z $own ]] || mapfile -t mine <<<"$own"
     if ((${#mine[@]})); then
-        answer="$(ui_ask "Keep changed files?\n\nThey differ from Median XL ${tag}. Replace backs them up first.$(part 'Changed files' "<tt>$(esc "$own")</tt>")" \
-            --ok-label='Keep Mine' --extra-button=Replace --cancel-label=Cancel)" && answer=Keep || true
+        answer="$(ui_ask "$(tm 'Keep changed files?')\n\n$(tm 'They differ from Median XL {version}. Replace backs them up first.' version "$tag")$(part "$(tm 'Changed files')" "<tt>$(esc "$own")</tt>")" \
+            --ok-label="$(t 'Keep Mine')" --extra-button="$(t Replace)" --cancel-label="$(t Cancel)")" && answer=Keep || true
         case $answer in
         Keep) ;;
         Replace) mine=() ;;
         *) return 1 ;;
         esac
     fi
-    step --no-cancel "Installing Median XL ${tag}" "Median XL ${tag} installation failed" \
-        install_version "$tag" "${mine[@]}" || return 1
-    notify "Median XL ${tag} installed"
+    step --no-cancel "$doing" "$failed" install_version "$tag" "${mine[@]}" || return 1
+    notify "$finished"
 }
 
 # The files of a list the game holds with other content, one per line.
@@ -1503,17 +1642,21 @@ prune_store() {
 # Every tweak with its state, game and description. A row opens its page.
 tweaks_menu() {
     local -A path=()
-    local name names rows choice status
+    local name names title rows choice status
     tweak_paths
-    mapfile -t names < <(for name in "${!path[@]}"; do printf '%s\t%s\n' "$(tweak_name "$name")" "$name"; done | sort -f | cut -f 2)
+    mapfile -t names < <(for name in "${!path[@]}"; do
+        title="$(tweak_name "$name")"
+        translated title
+        printf '%s\t%s\n' "$title" "$name"
+    done | sort -f | cut -f 2)
     while true; do
         rows=()
         for name in "${names[@]}"; do
-            status="$(tweak_state "$name")"
-            ! tweak_outdated "$name" "${path[$name]}" || status+=', update available'
-            rows+=("$name" "$(tweak_name "$name")" "$status" "$(game_name "$(tweak_meta "${path[$name]}" game)")" "$(tweak_meta "${path[$name]}" description)")
+            status="$(state_text "$(tweak_state "$name")")"
+            ! tweak_outdated "$name" "${path[$name]}" || status="$(t '{status}, update available' status "$status")"
+            rows+=("$name" "$(tweak_name "$name")" "$status" "$(game_name "$(tweak_meta "${path[$name]}" game)")" "$(tweak_text "${path[$name]}" description)")
         done
-        choice="$(ui_menu --column=ID Tweaks "$BACK" --width=880 --hide-column=1 --column=Tweak --column=Status --column=Game --column=Description "${rows[@]}")"
+        choice="$(ui_menu --column=ID "$(t Tweaks)" "$BACK" --width=880 --hide-column=1 --column="$(t Tweak)" --column="$(t Status)" --column="$(t Game)" --column="$(t Description)" "${rows[@]}")"
         [[ -n $choice ]] || return 0
         tweak_page "$choice" "${path[$choice]}"
     done
@@ -1523,17 +1666,17 @@ tweaks_menu() {
 # A tweak for the other game than median_xl chooses leads to the configuration only, unless
 # it is installed.
 tweak_page() {
-    local id="$1" script="$2" title mistake answer program needs='' reason='' note='' actions=() buttons=()
+    local id="$1" script="$2" title mistake answer program needs='' reason='' note='' actions=() buttons=() first
     title="$(tweak_name "$id")"
     case $(tweak_meta "$script" game) in
     "$(current_game)") ;;
-    median-xl) needs=true reason='Not available without Median XL' ;;
-    diablo2) needs=false reason='Not available with Median XL' ;;
+    median-xl) needs=true reason="$(tm 'Not available without Median XL')" ;;
+    diablo2) needs=false reason="$(tm 'Not available with Median XL')" ;;
     esac
-    [[ -z $needs ]] || note="$(alert_part "$reason" "Set $(code "median_xl=<b>${needs}</b>") in the configuration.")"
+    [[ -z $needs ]] || note="$(alert_part "$reason" "$(tm 'Set {setting} in the configuration.' setting "$(code "median_xl=<b>${needs}</b>")")")"
     if [[ -n $needs && -z $(tweak_state "$id") ]]; then
         ui_ask "$(tweak_info "$id" "$script")${note}" \
-            --width=600 --default-cancel --cancel-label="$BACK" --ok-label=Configuration && edit_settings || true
+            --width=600 --default-cancel --cancel-label="$BACK" --ok-label="$(t Configuration)" && edit_settings || true
         return 0
     fi
     mistake="$(tweak_problem "$script")"
@@ -1541,9 +1684,9 @@ tweak_page() {
         # One installed for the other game can still be disabled or uninstalled.
         mistake="$reason"
     elif [[ -n $mistake ]]; then
-        note="$(alert_part 'Tweak invalid' "$(esc "$mistake")")"
+        note="$(alert_part "$(tm 'Tweak invalid')" "$(esc "$mistake")")"
     elif tweak_outdated "$id" "$script"; then
-        note="$(alert_part 'Update available' 'Reinstall the tweak.')"
+        note="$(alert_part "$(tm 'Update available')" "$(tm 'Reinstall the tweak.')")"
     fi
     tweak_actions "$id" "$script" "$mistake" "$needs"
     if ((${#actions[@]} == 0)); then
@@ -1552,14 +1695,16 @@ tweak_page() {
     fi
     buttons=("${actions[@]/#/--extra-button=}")
     buttons[0]="--ok-label=${actions[0]}"
+    first="${actions[0]}"
+    english first
     while true; do
         # Only a question takes the way back as its default, which Enter chooses.
         answer="$(ui_ask "$(tweak_info "$id" "$script")${note}" --width=600 --default-cancel \
-            --cancel-label="$BACK" "${buttons[@]}")" && answer="${actions[0]}" || true
+            --cancel-label="$BACK" "${buttons[@]}")" && answer="$first" || true
         [[ $answer == Install || $answer == Reinstall ]] || break
         # The script before it runs. The way back leads to the question.
         ! ui --text-info --title="$title" --width=960 --height=680 --font=monospace \
-            --filename="$script" --ok-label="$answer" --cancel-label="$BACK" || break
+            --filename="$script" --ok-label="$(t "$answer")" --cancel-label="$BACK" || break
     done
     case $answer in
     Install | Reinstall) install_tweak "$id" "$script" ;;
@@ -1584,7 +1729,7 @@ open_tweak() {
         (cd "$game" && with_wine WINE="$wine" "./${program}" open) 2>&1 | log_stream tweak || status=$?
     fi
     ((status == 0 || SECONDS - started >= 10)) ||
-        ui_error "$(esc "$title") did not open$(tweak_problems "$line")$(log_hint)"
+        ui_error "$(tm '{tweak} did not open' tweak "$(esc "$title")")$(tweak_problems "$line")$(log_hint)"
 }
 
 # Sets actions of the caller to the buttons of a tweak, in the order zenity draws them
@@ -1595,15 +1740,15 @@ tweak_actions() {
     state="$(tweak_state "$1")"
     actions=()
     program="$(tweak_program "$1" "$2" open)"
-    [[ -z $program || ! -f ${game}/${program} ]] || actions+=(Open)
+    [[ -z $program || ! -f ${game}/${program} ]] || actions+=("$(t Open)")
     case $state in
-    Enabled) actions+=(Disable) ;;
-    Disabled) [[ -n ${4:-} ]] || actions+=(Enable) ;;
+    Enabled) actions+=("$(t Disable)") ;;
+    Disabled) [[ -n ${4:-} ]] || actions+=("$(t Enable)") ;;
     Installed) ;;
-    *) [[ -n $3 ]] || actions+=(Install) ;;
+    *) [[ -n $3 ]] || actions+=("$(t Install)") ;;
     esac
-    [[ -z $state || -n $3 ]] || actions+=(Reinstall)
-    [[ -z $state || ! -f ${game}/d2launcher/installed-tweaks/$1.list ]] || actions+=(Uninstall)
+    [[ -z $state || -n $3 ]] || actions+=("$(t Reinstall)")
+    [[ -z $state || ! -f ${game}/d2launcher/installed-tweaks/$1.list ]] || actions+=("$(t Uninstall)")
 }
 
 # The program of a tweak, its ID, script and key given, by its path in the game folder.
@@ -1631,12 +1776,12 @@ install_tweak() {
         :
     elif ((status == 0)); then
         register_tweak "$id" "$script"
-        ui_info "$(esc "$title") installed$(tweak_message "${run}/tweak/tweak.message")" --width=720
+        ui_info "$(tm '{tweak} installed' tweak "$(esc "$title")")$(tweak_message "${run}/tweak/tweak.message")" --width=720
     elif grep -qs '^! ' "${run}/tweak/tweak.out"; then
-        ui_error "$(esc "$title") not installed$(tweak_message "${run}/tweak/tweak.out")" --width=720
+        ui_error "$(tm '{tweak} not installed' tweak "$(esc "$title")")$(tweak_message "${run}/tweak/tweak.out")" --width=720
     else
         output="$(tail -n 12 "${run}/tweak/tweak.log")"
-        ui_error "$(esc "$title") failed with status ${status}${output:+$(part Output "<tt>$(esc "$output")</tt>")}$(log_hint)" --width=600
+        ui_error "$(tm '{tweak} failed with status {status}' tweak "$(esc "$title")" status "$status")${output:+$(part "$(tm Output)" "<tt>$(esc "$output")</tt>")}$(log_hint)" --width=600
     fi
     restore_renderer "$id"
 }
@@ -1652,8 +1797,8 @@ reinstall_outdated() {
         ! tweak_outdated "$id" "${path[$id]}" || outdated+=("$id")
     done < <(tweak_ids)
     ((${#outdated[@]})) || return 0
-    ui_ask "Reinstall outdated tweaks?$(part Tweaks "$(esc "$(tweak_names "${outdated[@]}")")")" \
-        --ok-label=Reinstall --cancel-label=Play || return 0
+    ui_ask "$(tm 'Reinstall outdated tweaks?')$(part "$(tm Tweaks)" "$(esc "$(tweak_names "${outdated[@]}")")")" \
+        --ok-label="$(t Reinstall)" --cancel-label="$(t Play)" || return 0
     for id in "${outdated[@]}"; do
         install_tweak "$id" "${path[$id]}"
     done
@@ -1715,24 +1860,25 @@ tweak_problem() {
         [[ -z $text ]] || continue
         case $key in
         name | description | wrapper | open) ;;
-        game) [[ $value == @(|median-xl|diablo2|all) ]] || text='@game is median-xl, diablo2 or all.' ;;
-        conflicts) [[ $value != *[,[:blank:]]* ]] || text='@conflicts is one ID per line.' ;;
-        options) [[ $value == @(|-*) ]] || text='@options starts with -, such as -direct.' ;;
-        env) [[ -z $value ]] || assignment "$value" || text='@env is NAME=value, such as TOOL_VERSION=1.2.' ;;
+        game) [[ $value == @(|median-xl|diablo2|all) ]] || text="$(t '@game is median-xl, diablo2 or all.')" ;;
+        conflicts) [[ $value != *[,[:blank:]]* ]] || text="$(t '@conflicts is one ID per line.')" ;;
+        options) [[ $value == @(|-*) ]] || text="$(t '@options starts with -, such as -direct.')" ;;
+        env) [[ -z $value ]] || assignment "$value" || text="$(t '@env is NAME=value, such as TOOL_VERSION=1.2.')" ;;
         download)
             if [[ -n $value && ! $value =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\ [0-9a-f]{64}\ https?://[^[:blank:]]+$ ]]; then
-                text='@download is a file name, its sha256 and its URL.'
+                text="$(t '@download is a file name, its sha256 and its URL.')"
             elif [[ $value == *' http://'*\$* ]]; then
-                text='@download over http takes no variable.'
+                text="$(t '@download over http takes no variable.')"
             fi
             ;;
-        *) text="unknown key @${key}. Keys: @name, @description, @game, @conflicts, @wrapper, @options, @open, @env, @download." ;;
+        *) text="$(t 'unknown key {key}. Keys: {keys}.' key "@${key}" \
+            keys '@name, @description, @game, @conflicts, @wrapper, @options, @open, @env, @download')" ;;
         esac
         if [[ -z $text && -n $value ]] && ! repeatable "$key"; then
-            [[ $seen != *" ${key} "* ]] || text="@${key} appears only once."
+            [[ $seen != *" ${key} "* ]] || text="$(t '{key} appears only once.' key "@${key}")"
             seen+="${key} "
         fi
-        [[ -z $text ]] || printf 'Line %s: %s' "$n" "$text"
+        [[ -z $text ]] || printf '%s: %s' "$(t 'Line {number}' number "$n")" "$text"
     done < <(tweak_head "$1")
 }
 
@@ -1745,13 +1891,21 @@ tweak_has() {
     return 1
 }
 
+# What the head of a tweak says under a key as a text of the interface. Custom tweaks speak
+# for themselves.
+tweak_text() {
+    local text
+    text="$(tweak_meta "$1" "$2")"
+    if [[ -n $text && $1 == "${dir}"/tweaks/* ]]; then t "$text"; else printf '%s' "$text"; fi
+}
+
 # The name of a tweak in the interface, its id for one whose script is gone or
 # names none.
 tweak_name() {
     local -A path=()
     local name=''
     tweak_paths
-    [[ -z ${path[$1]:-} ]] || name="$(tweak_meta "${path[$1]}" name)"
+    [[ -z ${path[$1]:-} ]] || name="$(tweak_text "${path[$1]}" name)"
     printf '%s' "${name:-$1}"
 }
 
@@ -1772,7 +1926,7 @@ game_name() {
     case $1 in
     median-xl) printf 'Median XL' ;;
     diablo2) printf 'Diablo II' ;;
-    '' | all) printf All ;;
+    '' | all) t All ;;
     *) printf '%s' "$1" ;;
     esac
 }
@@ -1787,16 +1941,16 @@ tweak_info() {
     while IFS= read -r name; do
         [[ $name == "$1" ]] || ! tweak_has "${path[$name]}" conflicts "$1" || others+=("$name")
     done < <(tweak_ids)
-    description="$(tweak_meta "$2" description)"
+    description="$(tweak_text "$2" description)"
     wrapper="$(tweak_program "$1" "$2" wrapper)"
     wrapper="${wrapper%.disabled}"
     options="$(tweak_meta "$2" options)"
     esc "$(tweak_name "$1")"
     [[ -z $description ]] || printf '\\n\\n%s' "$(esc "$description")"
-    part Game "$(game_name "$(tweak_meta "$2" game)")"
-    [[ -z $wrapper ]] || part 'Game wrapper' "<tt>$(esc "$wrapper")</tt>\\n$(hint 'Starts the game while the tweak is enabled')"
-    [[ -z $options ]] || part 'Game options' "<tt>$(esc "$options")</tt>\\n$(hint 'Set automatically while the tweak is enabled')"
-    ((${#others[@]} == 0)) || part Conflicts "$(esc "$(tweak_names "${others[@]}")")"
+    part "$(tm Game)" "$(esc "$(game_name "$(tweak_meta "$2" game)")")"
+    [[ -z $wrapper ]] || part "$(tm 'Game wrapper')" "<tt>$(esc "$wrapper")</tt>\\n$(hint "$(tm 'Starts the game while the tweak is enabled')")"
+    [[ -z $options ]] || part "$(tm 'Game options')" "<tt>$(esc "$options")</tt>\\n$(hint "$(tm 'Set automatically while the tweak is enabled')")"
+    ((${#others[@]} == 0)) || part "$(tm Conflicts)" "$(esc "$(tweak_names "${others[@]}")")"
     script_part "$1" "$2"
 }
 
@@ -1805,14 +1959,16 @@ script_part() {
     local text
     text="$(path_text "$2")"
     [[ $2 != "$user_tweaks"/* || ! -f ${dir}/tweaks/$1.sh ]] ||
-        text+="\\n$(hint 'Replaces the built-in tweak and its updates')"
-    part 'Install script' "$text"
+        text+="\\n$(hint "$(tm 'Replaces the built-in tweak and its updates')")"
+    part "$(tm 'Install script')" "$text"
 }
 
 # What a tweak printed, as paragraphs of a message. "Label: text" stands under its
 # label, "! " before it marks a step by hand, and a line indented by four spaces is
-# a command under the text before it.
+# a command under the text before it. A line a tweak of D2Launcher prints is translated.
 tweak_message() {
+    # A translated label may hold a colon.
+    local labelled=$'^(! )?(\x02[^\x04]*\x04|[^:]+):( (.*))?$'
     local line label='' text='' style=part
     while IFS= read -r line || [[ -n $line ]]; do
         if [[ $line == '    '* ]]; then
@@ -1821,9 +1977,13 @@ tweak_message() {
         fi
         message_part
         label='' text="$(esc "$line")" style=part
-        if [[ $line =~ ^(! )?([^:]+):( (.*))?$ ]]; then
+        if [[ $line =~ $labelled ]]; then
             [[ -z ${BASH_REMATCH[1]} ]] || style=alert_part
-            label="$(esc "${BASH_REMATCH[2]}")" text="$(esc "${BASH_REMATCH[4]}")"
+            label="${BASH_REMATCH[2]}" text="${BASH_REMATCH[4]}"
+            if grep -qsF "echo '${line}'" "${dir}"/tweaks/*.sh; then
+                label="$(t "$label")" text="$(t "$text")"
+            fi
+            label="$(esc "$label")" text="$(esc "$text")"
         fi
     done <"$1"
     message_part
@@ -1875,7 +2035,8 @@ enable_tweak() {
         if tweak_has "${state}/$1.sh" conflicts "$other" || tweak_has "$file" conflicts "$1" ||
             { draws "${state}/$1.sh" && draws "$file"; }; then
             disable_tweak "$other"
-            notify "$(tweak_name "$other") disabled" "It conflicts with $(tweak_name "$1")."
+            notify "$(t '{tweak} disabled' tweak "$(tweak_name "$other")")" \
+                "$(t 'It conflicts with {tweak}.' tweak "$(tweak_name "$1")")"
         fi
     done
 }
@@ -1909,6 +2070,15 @@ tweak_state() {
     elif [[ -f $file ]]; then
         if [[ -n $(tweak_meta "$file" wrapper)$(tweak_meta "$file" options) ]]; then printf Enabled; else printf Installed; fi
     fi
+}
+
+# A state of tweak_state as the interface names it.
+state_text() {
+    case $1 in
+    Enabled) t Enabled ;;
+    Disabled) t Disabled ;;
+    Installed) t Installed ;;
+    esac
 }
 
 # Whether an installed tweak differs from its script or its files, as after an update of
@@ -1946,7 +2116,7 @@ run_tweak() {
     rm -rf "$work"
     mkdir -p "$work"
     game_state >"${run}/before" || return 1
-    ui_progress "Installing $1" tweak_job "$2" "$work" "$3" || status=$?
+    ui_progress "$(t 'Installing {tweak}' tweak "$1")" tweak_job "$2" "$work" "$3" || status=$?
     record_tweak "${name%.sh}" || return 1
     return "$status"
 }
@@ -1961,10 +2131,10 @@ rerun_tweak() {
     run_tweak "$title" "${run}/$1.sh" "${state}/$1" || status=$?
     case $status in
     0) return 0 ;;
-    130) title="$(esc "$title") cancelled" ;;
-    *) title="$(esc "$title") failed with status ${status}" ;;
+    130) title="$(tm '{tweak} cancelled' tweak "$(esc "$title")")" ;;
+    *) title="$(tm '{tweak} failed with status {status}' tweak "$(esc "$title")" status "$status")" ;;
     esac
-    ui_error "${title}$(alert_part 'Tweak incomplete' 'Reinstall the tweak.')$(log_hint)"
+    ui_error "${title}$(alert_part "$(tm 'Tweak incomplete')" "$(tm 'Reinstall the tweak.')")$(log_hint)"
     return 1
 }
 
@@ -2031,7 +2201,7 @@ provide_option() {
             { [[ -f $own && -z $(tweak_meta "${path[$id]}" options) ]] && has_option "$own" "$1"; } || continue
         title="$(tweak_name "$id")"
         if [[ -n $(tweak_problem "${path[$id]}") ]]; then
-            notify "${title} left out" 'The tweak is invalid.'
+            notify "$(t '{tweak} left out' tweak "$title")" "$(t 'The tweak is invalid.')"
             continue
         fi
         run_tweak "$title" "${path[$id]}" "${path[$id]%.sh}" || status=$?
@@ -2039,7 +2209,7 @@ provide_option() {
             register_tweak "$id" "${path[$id]}"
             return 0
         fi
-        ((status == 130)) || ui_error "$(esc "$title") installation failed$(log_hint)"
+        ((status == 130)) || ui_error "$(tm '{tweak} installation failed' tweak "$(esc "$title")")$(log_hint)"
         return 1
     done
     log "Tweaks: none starts the game with $1"
@@ -2086,18 +2256,19 @@ uninstall_tweak() {
     title="$(tweak_name "$1")"
     names="$(sharing_tweaks "$1")" || return 0
     [[ -z $names ]] || mapfile -t again <<<"$names"
-    ((${#again[@]} == 0)) || note="$(part Reinstalls "$(esc "$(tweak_names "${again[@]}")")")"
-    ui_ask "Uninstall $(esc "$title")?$(part 'Backs up' "The files of the tweak, to $(path_text "$backups")")${note}" \
-        --ok-label=Uninstall --cancel-label=Cancel --default-cancel || return 0
+    ((${#again[@]} == 0)) || note="$(part "$(tm Reinstalls)" "$(esc "$(tweak_names "${again[@]}")")")"
+    ui_ask "$(tm 'Uninstall {tweak}?' tweak "$(esc "$title")")$(part "$(tm 'Backs up')" "$(tm 'The files of the tweak, to {folder}' folder "$(path_text "$backups")")")${note}" \
+        --ok-label="$(t Uninstall)" --cancel-label="$(t Cancel)" --default-cancel || return 0
     ready_base || return 0
     ((${#again[@]} == 0)) || ready_wine || return 0
-    step --no-cancel "Uninstalling ${title}" "$(esc "$title") uninstall failed" remove_tweak "$1" "${again[@]}" || return 0
+    step --no-cancel "$(t 'Uninstalling {tweak}' tweak "$title")" \
+        "$(tm '{tweak} uninstall failed' tweak "$(esc "$title")")" remove_tweak "$1" "${again[@]}" || return 0
     for name in "${again[@]}"; do
         rerun_tweak "$name" || true
     done
     # One of them may share files with the renderer that the uninstalled one does not.
     [[ ${name:-} == "$(renderer_tweak)" ]] || restore_renderer "${again[@]}"
-    notify "${title} uninstalled"
+    notify "$(t '{tweak} uninstalled' tweak "$title")"
 }
 
 # The installed tweaks that list a file of the one given, one per line. The one whose
@@ -2192,7 +2363,7 @@ download() {
         path="${url#*://}"
         path="${cache}/${path//\//_}"
         if [[ $url != "$(fill_url "$template" "${tested[@]}")" ]]; then
-            echo "Not verified: ${name} is not from the tested version."
+            echo "$(t 'Not verified'): $(t '{file} is not from the tested version.' file "$name")"
             sum=''
         fi
         if [[ ! -f $path ]] || ! matches "$sum" "$path" >/dev/null 2>&1; then
@@ -2268,16 +2439,17 @@ tweak_job() {
 # ////////////////////////////////////////////////////////////////////////////
 
 reset_game() {
-    local tag back='Diablo II' name same=Saves
+    local tag back='Diablo II' name same
     ready_base || return 0
     tag="$(installed_tag)"
     [[ $median_xl == true && -f ${store}/median-xl-${tag}.sha1 ]] || tag=''
-    [[ -z $tag ]] || back="Diablo II and Median XL ${tag}"
+    [[ -z $tag ]] || back="$(tm 'Diablo II and Median XL {version}' version "$tag")"
+    same="$(tm Saves)"
     for name in "${keep[@]}"; do same+=", <tt>$(esc "$name")</tt>"; done
-    ui_ask "Reset the game folder?$(alert_part 'Removes all tweaks' 'Install them again afterwards.')$(part Restores "$back")$(part Keeps "$same")$(part 'Backs up' "All changed and added files, such as tweak settings, to $(path_text "$backups")")" \
-        --ok-label=Reset --cancel-label=Cancel --default-cancel || return 0
-    step --no-cancel 'Resetting the game folder' 'Reset failed' build_folder "$tag" || return 0
-    notify 'Game folder reset'
+    ui_ask "$(tm 'Reset the game folder?')$(alert_part "$(tm 'Removes all tweaks')" "$(tm 'Install them again afterwards.')")$(part "$(tm Restores)" "$back")$(part "$(tm Keeps)" "$same")$(part "$(tm 'Backs up')" "$(tm 'All changed and added files, such as tweak settings, to {folder}' folder "$(path_text "$backups")")")" \
+        --ok-label="$(t Reset)" --cancel-label="$(t Cancel)" --default-cancel || return 0
+    step --no-cancel "$(t 'Resetting the game folder')" "$(tm 'Reset failed')" build_folder "$tag" || return 0
+    notify "$(t 'Game folder reset')"
 }
 
 # build_folder behind a progress dialog, for a switch of median_xl, which names the
@@ -2289,7 +2461,7 @@ rebuild_game() {
     done
     step --no-cancel "$1" "$2" build_folder "$3" || return 1
     ((${#names[@]} == 0)) ||
-        ui_info "Game folder rebuilt$(alert_part 'Tweaks removed' 'Install them again.')$(part Tweaks "$(esc "$(tweak_names "${names[@]}")")")"
+        ui_info "$(tm 'Game folder rebuilt')$(alert_part "$(tm 'Tweaks removed')" "$(tm 'Install them again.')")$(part "$(tm Tweaks)" "$(esc "$(tweak_names "${names[@]}")")")"
 }
 
 # The game folder as Diablo II from the store, with the Median XL version given, built
@@ -2450,13 +2622,13 @@ backup_characters() {
     # A crash can leave an empty file, which head would leave out.
     find "$into" -type f -size -44c -exec truncate -s 44 {} +
     paste <(cd "$into" && xargs -0r head -qc 44 <"${into}.list" | od -An -v -tu1 -w44) <(tr '\0' '\n' <"${into}.list") |
-        awk -F '\t' 'NF == 2 {
+        damaged="$(t '(damaged)')" awk -F '\t' 'NF == 2 {
             split($1, byte, " ")
             backup = name = $2
             sub(/\/.*/, "", backup)
             sub(/.*\//, "", name)
             sub(/\.[^.]*$/, "", name)
-            if (byte[1] != 85 || byte[2] != 170 || byte[3] != 85 || byte[4] != 170) name = name " (damaged)"
+            if (byte[1] != 85 || byte[2] != 170 || byte[3] != 85 || byte[4] != 170) name = name " " ENVIRON["damaged"]
             else if (byte[5] >= 92) name = name " " byte[44]
             if (backup in list) list[backup] = list[backup] ", " name
             else list[backup] = name
@@ -2480,16 +2652,16 @@ restore_version_saves() {
     name="$(version_backup "$1")"
     [[ -n $name ]] || return 0
     read_backup "$name"
-    ui_ask "Restore the saves of Median XL $1?$(part Backup "$date")$(part 'Restore replaces' 'Saves of the same name, the others stay')$(part 'Backs up' 'The current saves')" \
-        --ok-label=Restore --cancel-label=Skip || return 0
-    ! replace_saves "${saves_backups}/${name}" 'Restoring the saves' 'Restore failed' || ui_info 'Saves restored'
+    ui_ask "$(tm 'Restore the saves of Median XL {version}?' version "$1")$(part "$(tm Backup)" "$date")$(part "$(tm 'Restore replaces')" "$(tm 'Saves of the same name, the others stay')")$(part "$(tm 'Backs up')" "$(tm 'The current saves')")" \
+        --ok-label="$(t Restore)" --cancel-label="$(t Skip)" || return 0
+    ! replace_saves "${saves_backups}/${name}" "$(t 'Restoring the saves')" "$(tm 'Restore failed')" || ui_info "$(tm 'Saves restored')"
 }
 
 # Sets date, version and status of the caller to what the name of a backup says.
 read_backup() {
     local time="${1%.zip}"
     status=''
-    [[ $time != *-protected ]] || status=Protected
+    [[ $time != *-protected ]] || status=protected
     time="${time%-protected}"
     version="${time#d2launcher-*-}"
     version="${version%save-*}"
@@ -2502,18 +2674,18 @@ export_saves() {
     local folder file
     folder="$(ui_file "$HOME" --directory)" || return 0
     file="${folder}/$(saves_name)-$(printf '%(%Y-%m-%d-%H%M)T' -1).zip"
-    if ! step 'Exporting the saves' 'Export failed' zip_saves "$file"; then
+    if ! step "$(t 'Exporting the saves')" "$(tm 'Export failed')" zip_saves "$file"; then
         rm -f "${file}.part"
         return 0
     fi
-    ui_info "Saves exported$(part File "$(path_text "$file")")"
+    ui_info "$(tm 'Saves exported')$(part "$(tm File)" "$(path_text "$file")")"
 }
 
 import_saves() {
     local file
-    file="$(ui_file "$HOME" --file-filter="Saves | $(saves_name '*')-*.zip")" || return 0
-    replace_saves "$file" 'Importing the saves' 'Import failed' || return 0
-    ui_info 'Saves imported'
+    file="$(ui_file "$HOME" --file-filter="$(t Saves) | $(saves_name '*')-*.zip")" || return 0
+    replace_saves "$file" "$(t 'Importing the saves')" "$(tm 'Import failed')" || return 0
+    ui_info "$(tm 'Saves imported')"
 }
 
 # The saves of a zip replace those of the same name, the others stay. The current
@@ -2521,13 +2693,13 @@ import_saves() {
 replace_saves() {
     local failed="$3"
     if ! unzip -tq "$1" >/dev/null; then
-        ui_error "Zip file unreadable$(part File "$(path_text "$1")")"
+        ui_error "$(tm 'Zip file unreadable')$(part "$(tm File)" "$(path_text "$1")")"
         return 1
     fi
     ready_wine || return 1
     if has_saves; then
-        step 'Backing up the saves' "$3" backup_saves || return 1
-        failed+="$(part 'Previous saves' 'In the newest backup')"
+        step "$(t 'Backing up the saves')" "$3" backup_saves || return 1
+        failed+="$(part "$(tm 'Previous saves')" "$(tm 'In the newest backup')")"
     fi
     step --no-cancel "$2" "$failed" unzip_saves "$1"
 }
@@ -2581,17 +2753,18 @@ portable() {
 # others, so their menu has no entry for it.
 update_launcher() {
     local latest url digest
-    step 'Checking for D2Launcher updates' 'Update check failed' fetch_release "${run}/release" ||
+    step "$(t 'Checking for D2Launcher updates')" "$(tm 'Update check failed')" fetch_release "${run}/release" ||
         return 0
     IFS=$'\t' read -r latest url digest <"${run}/release"
     if [[ $latest == "$(version)" ]]; then
-        ui_info "D2Launcher ${latest} is up to date"
+        ui_info "$(tm 'D2Launcher {version} is up to date' version "$latest")"
         return 0
     fi
-    ui_ask "Update to D2Launcher ${latest}?" --ok-label=Update --cancel-label=Later || return 0
-    step --no-cancel "Installing D2Launcher ${latest}" "D2Launcher ${latest} installation failed" \
+    ui_ask "$(tm 'Update to D2Launcher {version}?' version "$latest")" --ok-label="$(t Update)" --cancel-label="$(t Later)" || return 0
+    step --no-cancel "$(t 'Installing D2Launcher {version}' version "$latest")" \
+        "$(tm 'D2Launcher {version} installation failed' version "$latest")" \
         install_release "$latest" "$url" "$digest" || return 0
-    ui_info "D2Launcher ${latest} installed\n\nIt restarts now."
+    ui_info "$(tm 'D2Launcher {version} installed' version "$latest")\n\n$(tm 'It restarts now.')"
     rm -rf "$run"
     exec "${dir}/d2launcher"
 }
@@ -2626,7 +2799,7 @@ notify_update() {
     portable || return 0
     job fetch_release "${run}/newest" 2> >(log_stream launcher) || return 0
     latest="$(cut -f1 "${run}/newest")"
-    [[ $latest == "$(version)" ]] || notify "D2Launcher ${latest} available" 'Update in Settings.'
+    [[ $latest == "$(version)" ]] || notify "$(t 'D2Launcher {version} available' version "$latest")" "$(t 'Update in Settings.')"
 }
 
 # A copy unpacked by hand gets a menu entry of its own, pointing here. Otherwise
@@ -2659,14 +2832,14 @@ menu_entry() {
 main_menu() {
     local choice items
     while true; do
-        items=(Play 'Starts the game with the enabled tweaks')
-        [[ $median_xl == false ]] || items+=('Median XL' 'Updates Median XL or installs another version')
+        items=("$(t Play)" "$(t 'Starts the game with the enabled tweaks')")
+        [[ $median_xl == false ]] || items+=('Median XL' "$(t 'Updates Median XL or installs another version')")
         items+=(
-            Tweaks 'Installs and configures additions to the game'
-            Saves 'Restores, exports and imports the saves'
-            Settings 'Configures the game, Wine and D2Launcher'
+            "$(t Tweaks)" "$(t 'Installs and configures additions to the game')"
+            "$(t Saves)" "$(t 'Restores, exports and imports the saves')"
+            "$(t Settings)" "$(t 'Configures the game, Wine and D2Launcher')"
         )
-        choice="$(ui_menu Menu Exit --column=Description "${items[@]}")"
+        choice="$(ui_menu "$(t Menu)" "$(t Exit)" --column="$(t Description)" "${items[@]}")"
         case $choice in
         Play) start_game ;;
         'Median XL') mxl_menu ;;
@@ -2690,23 +2863,23 @@ mxl_menu() {
         for of in "${channels[@]}"; do
             while IFS= read -r tag; do
                 state=''
-                [[ $tag != "$installed" ]] || state=Installed
-                rows+=("$tag" "$state" "${of^}")
+                [[ $tag != "$installed" ]] || state="$(t Installed)"
+                rows+=("$tag" "$state" "$(channel_text "$of")")
             done < <(versions "$of")
         done
-        buttons=(--extra-button='Check for Updates')
-        ((${#rows[@]})) || buttons=() rows=(Newest '' "${channel^}")
-        choice="$(ui_menu 'Median XL' "$BACK" --ok-label=Install --column=Status --column=Channel "${buttons[@]}" "${rows[@]}")"
+        buttons=(--extra-button="$(t 'Check for Updates')")
+        ((${#rows[@]})) || buttons=() rows=("$(t Newest)" '' "$(channel_text "$channel")")
+        choice="$(ui_menu 'Median XL' "$BACK" --ok-label="$(t Install)" --column="$(t Status)" --column="$(t Channel)" "${buttons[@]}" "${rows[@]}")"
         case $choice in
         '') return 0 ;;
         'Check for Updates' | Newest) ready_game && newest_mxl false || true ;;
         *)
             ready_game || continue
             [[ $choice != "$(installed_tag)" ]] ||
-                ui_ask "Reinstall Median XL ${choice}?" --ok-label=Reinstall --cancel-label=Cancel || continue
+                ui_ask "$(tm 'Reinstall Median XL {version}?' version "$choice")" --ok-label="$(t Reinstall)" --cancel-label="$(t Cancel)" || continue
             if [[ $choice != "$installed" ]]; then
                 # Under the name of the version they were played with.
-                ! has_saves || step 'Backing up the saves' 'Saves backup failed' backup_game || continue
+                ! has_saves || step "$(t 'Backing up the saves')" "$(tm 'Saves backup failed')" backup_game || continue
             fi
             apply_version "$choice" || continue
             [[ $choice == "$installed" ]] || restore_version_saves "$choice" || true
@@ -2715,20 +2888,28 @@ mxl_menu() {
     done
 }
 
+# A channel as the interface names it.
+channel_text() {
+    case $1 in
+    public) t Public ;;
+    beta) t Beta ;;
+    esac
+}
+
 # Reinstall Wine for the bundled one, the launcher update for a copy unpacked by
 # hand.
 settings_menu() {
     local choice items
     while true; do
         items=(
-            Configuration 'Edits the settings of the game, Wine and tweaks'
-            'Wine Configuration' 'Edits the Windows version, drives and audio of Wine'
-            'Run Program' 'Opens an .exe or .msi file in the Wine prefix of the game'
+            "$(t Configuration)" "$(t 'Edits the settings of the game, Wine and tweaks')"
+            "$(t 'Wine Configuration')" "$(t 'Edits the Windows version, drives and audio of Wine')"
+            "$(t 'Run Program')" "$(t 'Opens an .exe or .msi file in the Wine prefix of the game')"
         )
-        [[ ! -d $game ]] || items+=('Reset Game Folder' 'Restores the original files and removes all tweaks, saves stay')
-        [[ $wine != "${wine_home}/bin/wine" ]] || items+=('Reinstall Wine' 'Downloads Wine again')
-        ! portable || items+=('Update D2Launcher' 'Installs the newest version')
-        choice="$(ui_menu Settings "$BACK" --column=Description "${items[@]}")"
+        [[ ! -d $game ]] || items+=("$(t 'Reset Game Folder')" "$(t 'Restores the original files and removes all tweaks, saves stay')")
+        [[ $wine != "${wine_home}/bin/wine" ]] || items+=("$(t 'Reinstall Wine')" "$(t 'Downloads Wine again')")
+        ! portable || items+=("$(t 'Update D2Launcher')" "$(t 'Installs the newest version')")
+        choice="$(ui_menu "$(t Settings)" "$BACK" --column="$(t Description)" "${items[@]}")"
         case $choice in
         Configuration) edit_settings || true ;;
         'Wine Configuration') ready_wine && run_wine winecfg || true ;;
@@ -2756,10 +2937,10 @@ saves_menu() {
             read_backup "$name"
             rows+=("$name" "$date" "$version" "${status:+✓}" "${characters[$name]:-}")
         done
-        ((${#rows[@]})) || rows=(none 'No backups yet' '' '' '')
-        buttons=(--extra-button=Import)
-        ! has_saves || buttons=(--extra-button=Export "${buttons[@]}")
-        choice="$(ui_menu --column=File Saves "$BACK" --hide-column=1 --column=Date --column=Version --column=Protected --column=Characters "${buttons[@]}" "${rows[@]}")"
+        ((${#rows[@]})) || rows=(none "$(t 'No backups yet')" '' '' '')
+        buttons=(--extra-button="$(t Import)")
+        ! has_saves || buttons=(--extra-button="$(t Export)" "${buttons[@]}")
+        choice="$(ui_menu --column=File "$(t Saves)" "$BACK" --hide-column=1 --column="$(t Date)" --column="$(t Version)" --column="$(t Protected)" --column="$(t Characters)" "${buttons[@]}" "${rows[@]}")"
         case $choice in
         '') return 0 ;;
         none) ;;
@@ -2772,17 +2953,20 @@ saves_menu() {
 
 # A backup by its name, with the characters in it.
 backup_menu() {
-    local answer date version status file="${saves_backups}/$1" toggle=Protect to="${1%.zip}-protected.zip"
-    local note='Protect keeps this backup from being deleted automatically.'
+    local answer date version status file="${saves_backups}/$1" toggle doing failed to note
     read_backup "$1"
     if [[ -n $status ]]; then
-        toggle=Unprotect to="${1%-protected.zip}.zip" note='This backup is never deleted automatically.'
+        toggle="$(t Unprotect)" doing="$(t 'Unprotecting the backup')" failed="$(tm 'Unprotect failed')"
+        to="${1%-protected.zip}.zip" note="$(tm 'This backup is never deleted automatically.')"
+    else
+        toggle="$(t Protect)" doing="$(t 'Protecting the backup')" failed="$(tm 'Protect failed')"
+        to="${1%.zip}-protected.zip" note="$(tm 'Protect keeps this backup from being deleted automatically.')"
     fi
-    answer="$(ui_ask "Backup of ${date}${2:+$(part Characters "$(esc "$2")")}${version:+$(part Version "$(esc "$version")")}$(part 'Restore replaces' 'Saves of the same name, the others stay')$(part 'Backs up' 'The current saves')\n\n$(hint "$note")" \
-        --default-cancel --cancel-label="$BACK" --ok-label=Restore --extra-button="$toggle")" && answer=Restore || true
+    answer="$(ui_ask "$(tm 'Backup of {date}' date "$date")${2:+$(part "$(tm Characters)" "$(esc "$2")")}${version:+$(part "$(tm Version)" "$(esc "$version")")}$(part "$(tm 'Restore replaces')" "$(tm 'Saves of the same name, the others stay')")$(part "$(tm 'Backs up')" "$(tm 'The current saves')")\n\n$(hint "$note")" \
+        --default-cancel --cancel-label="$BACK" --ok-label="$(t Restore)" --extra-button="$toggle")" && answer=Restore || true
     case $answer in
-    Restore) ! replace_saves "$file" 'Restoring the saves' 'Restore failed' || ui_info 'Saves restored' ;;
-    "$toggle") step "${toggle}ing the backup" "${toggle} failed" mv -n "$file" "${saves_backups}/${to}" || true ;;
+    Restore) ! replace_saves "$file" "$(t 'Restoring the saves')" "$(tm 'Restore failed')" || ui_info "$(tm 'Saves restored')" ;;
+    Protect | Unprotect) step "$doing" "$failed" mv -n "$file" "${saves_backups}/${to}" || true ;;
     esac
 }
 
@@ -2814,7 +2998,7 @@ migrate_layout() {
     while read -r from to; do
         from="${home}/${from}"
         if [[ -L $from && ! -e $from ]]; then
-            refuse 'Drive missing' "Connect the drive of $(path_text "$from") or delete the link."
+            refuse "$(tm 'Drive missing')" "$(tm 'Connect the drive of {folder} or delete the link.' folder "$(path_text "$from")")"
         fi
         [[ -n $to && -e $from ]] || continue
         to="${home}/${to}"
@@ -2826,10 +3010,12 @@ migrate_layout() {
         # The Wine of 5.2 stays on its own drive when a newer one takes the place of the link.
         [[ ! -f ${to}/d2launcher-wine.version ]] || continue
         if [[ -d ${to}/drive_c ]]; then
-            refuse 'Wine prefix in the way' "Move $(path_text "$to") to another folder and set it as prefix in $(path_text "$conf")."
+            refuse "$(tm 'Wine prefix in the way')" \
+                "$(tm 'Move {folder} to another folder and set it as prefix in {file}.' folder "$(path_text "$to")" file "$(path_text "$conf")")"
         fi
         if [[ -e $to || -L $to ]]; then
-            refuse 'Two folders for the same files' "Keep $(path_text "$from") or $(path_text "$to") and move the other one away."
+            refuse "$(tm 'Two folders for the same files')" \
+                "$(tm 'Keep {folder} or {other} and move the other one away.' folder "$(path_text "$from")" other "$(path_text "$to")")"
         fi
         moves+=("$from" "$to")
     done <<'EOF'
@@ -2881,7 +3067,7 @@ EOF
 
 # Ends a start that would touch files it cannot move safely.
 refuse() {
-    ui_error "D2Launcher did not start$(alert_part "$1" "$2")"
+    ui_error "$(tm 'D2Launcher did not start')$(alert_part "$1" "$2")"
     exit 1
 }
 
@@ -2897,7 +3083,7 @@ migrate_paths() {
     [[ -x $server ]] || server="${home}/bin/wine/bin/wineserver"
     if [[ -x $server && -f ${prefix}/system.reg ]]; then
         with_wine timeout 10 "$server" -w || status=$?
-        ((status != 124)) || refuse 'Wine still running' 'Close Diablo II and every other program in Wine.'
+        ((status != 124)) || refuse "$(tm 'Wine still running')" "$(tm 'Close Diablo II and every other program in Wine.')"
     fi
     for file in "${prefix}"/{system,user}.reg "$conf"; do
         [[ ! -f $file ]] || LC_ALL=C sed -i -E "s#${old}#\1\2\4#g" "$file"
@@ -3067,7 +3253,7 @@ set_launch_options() {
         ! renderer "$entry" || found=true
         [[ $entry == -3dfx ]] || rest+=("$entry")
     done
-    "$found" || notify 'Settings migrated' 'Diablo II starts with -3dfx.'
+    "$found" || notify "$(t 'Settings migrated')" "$(t 'Diablo II starts with -3dfx.')"
     set_setting "$file" game_env '' "${env[@]}"
     set_setting "$file" game_wrapper '' "${wrapper[*]}"
     set_setting "$file" game_options '' "${rest[*]}"
@@ -3100,7 +3286,7 @@ migrate_sigma_loader() {
         done <"$conf"
         printf '%s' "$kept" >"${conf}.part"
         mv -f "${conf}.part" "$conf"
-        ! "$on" || notify 'Settings migrated' 'Install D2Stats in Tweaks to start it with the game.'
+        ! "$on" || notify "$(t 'Settings migrated')" "$(t 'Install D2Stats in Tweaks to start it with the game.')"
     fi
 }
 
@@ -3117,17 +3303,17 @@ migrate_vanilla() {
     for from in "$own" "$tar"; do
         [[ ! -f $base_list && -f $from ]] || continue
         if ! tar -tf "$from" 2>/dev/null | with_mxl &&
-            step --no-cancel 'Moving Diablo II into the store' 'Diablo II migration failed' store_tar "$from"; then
+            step --no-cancel "$(t 'Moving Diablo II into the store')" "$(tm 'Diablo II migration failed')" store_tar "$from"; then
             rm -f "$from"
         fi
     done
     [[ ! -f $base_list ]] || rm -f "${game}/d2launcher-game.list"
     [[ -d $vanilla || -f $tar ]] || return 0
-    ui_ask "Delete the separate Diablo II folder?$(part Deletes "$(path_text "$vanilla") and its backup")$(part Moves "Saves to the shared folder, those of the same name to $(path_text "$backups")")" \
-        --ok-label=Delete --cancel-label=Later --default-cancel || return 0
+    ui_ask "$(tm 'Delete the separate Diablo II folder?')$(part "$(tm Deletes)" "$(tm '{folder} and its backup' folder "$(path_text "$vanilla")")")$(part "$(tm Moves)" "$(tm 'Saves to the shared folder, those of the same name to {folder}' folder "$(path_text "$backups")")")" \
+        --ok-label="$(t Delete)" --cancel-label="$(t Later)" --default-cancel || return 0
     # Without a backup, the folder itself is the only Diablo II left.
     if [[ ! -f $base_list && -d $vanilla ]] && ! find "$vanilla" -maxdepth 1 -printf '%f\n' | with_mxl; then
-        step --no-cancel 'Moving Diablo II into the store' 'Diablo II migration failed' store_base "$vanilla" || return 0
+        step --no-cancel "$(t 'Moving Diablo II into the store')" "$(tm 'Diablo II migration failed')" store_base "$vanilla" || return 0
     fi
     work="${backups}/diablo2-vanilla-save-$(stamp)"
     saved="$(save_folder "$game")"
@@ -3232,11 +3418,11 @@ migrate_settings() {
     set_setting "${conf}.new" channel public "${values[3]}"
     set_setting "${conf}.new" wine "${wine_home}/bin/wine" "${values[4]}"
     set_setting "${conf}.new" prefix "${home}/wineprefix" "${values[5]}"
-    read_settings "${conf}.new" || log "Settings: the new file says: ${problem}"
+    read_settings "${conf}.new" || log "Settings: the new file says: ${problem[0]}: ${problem[1]}"
     [[ ${values[6]} == 'Diablo II.exe' ]] || log "Settings: d2_exe=${values[6]} is gone, the game starts Game.exe"
     cp -p "$conf" "${conf}.bak"
     mv -f "${conf}.new" "$conf"
-    notify 'Settings migrated' "Previous settings in ${conf/#"$HOME"/\~}.bak."
+    notify "$(t 'Settings migrated')" "$(t 'Previous settings in {file}.' file "${conf/#"$HOME"/\~}.bak")"
 }
 
 # The settings 4.x appends to a file that lacks them, each a line of its own.
@@ -3314,7 +3500,8 @@ migrate_patches() {
     for zip in "${store}"/d2launcher-mxl-*.zip; do
         tag="${zip##*/d2launcher-mxl-}"
         tag="${tag%.zip}"
-        step --no-cancel "Moving Median XL ${tag} into the new store" "Median XL ${tag} migration failed" \
+        step --no-cancel "$(t 'Moving Median XL {version} into the new store' version "$tag")" \
+            "$(tm 'Median XL {version} migration failed' version "$tag")" \
             store_zip "$zip" "$tag" || return 0
     done
     tag="$(installed_tag)"
@@ -3347,7 +3534,7 @@ store_zip() {
 failed() {
     log "Failed with status $1 at line $2: $3"
     if [[ $BASHPID == "$$" ]]; then
-        ui_error "D2Launcher stopped$(part "Line $2" "<tt>$(esc "$3")</tt>")$(log_hint)"
+        ui_error "$(tm 'D2Launcher stopped')$(part "$(tm 'Line {number}' number "$2")" "<tt>$(esc "$3")</tt>")$(log_hint)"
     fi
     exit "$1"
 }
@@ -3361,11 +3548,11 @@ check_requirements() {
     install="$(install_command "${missing[@]}")" || install=''
     echo "Programs missing: ${missing[*]}. Install them with ${install:-the package manager}" >&2
     if [[ -n $install ]]; then
-        text="Run <tt>${install}</tt>"
+        text="$(tm 'Run {command}' command "<tt>${install}</tt>")"
     else
-        text="Install them with the package manager.$(part Programs "<tt>${missing[*]}</tt>")"
+        text="$(tm 'Install them with the package manager.')$(part "$(tm Programs)" "<tt>${missing[*]}</tt>")"
     fi
-    ui_error "D2Launcher did not start$(alert_part 'Programs missing' "$text")" 2>/dev/null
+    ui_error "$(tm 'D2Launcher did not start')$(alert_part "$(tm 'Programs missing')" "$text")" 2>/dev/null
     exit 1
 }
 
@@ -3436,13 +3623,14 @@ main() {
     check_requirements
     [[ "$(zenity --version 2>/dev/null)" != [4-9]* ]] || icon_option=(--icon="$icon")
     for folder in "$home" "$backups" "$cache"; do
-        mkdir -p "$folder" || refuse 'Folder not created' "Connect the drive of $(path_text "$folder") or make it writable."
+        mkdir -p "$folder" || refuse "$(tm 'Folder not created')" \
+            "$(tm 'Connect the drive of {folder} or make it writable.' folder "$(path_text "$folder")")"
     done
     if ! only_one; then
-        if show_notification 'D2Launcher already running'; then
+        if show_notification "$(t 'D2Launcher already running')"; then
             log 'D2Launcher already running' 2>/dev/null || true
         else
-            ui_info 'D2Launcher already running'
+            ui_info "$(tm 'D2Launcher already running')"
         fi
         return 0
     fi
