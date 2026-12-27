@@ -340,10 +340,15 @@ rotate_logs() {
     [[ ! -f $logfile ]] || mv -f "$logfile" "${logfile}.1"
 }
 
+# A value of /etc/os-release, empty where it is missing.
+os_release() {
+    sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" /etc/os-release 2>/dev/null || true
+}
+
 # What a report needs first: the versions and the system.
 log_system() {
     local os
-    os="$(sed -n 's/^PRETTY_NAME="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' /etc/os-release 2>/dev/null)" || true
+    os="$(os_release PRETTY_NAME)"
     log "D2Launcher $(version) on ${os:-an unknown system}, kernel $(uname -r), zenity $(zenity --version 2>/dev/null)"
 }
 
@@ -360,11 +365,34 @@ ui() {
 }
 
 ui_info() {
-    ui --info --width=420 --text="$(headline "$1")" "${@:2}" || true
+    ui_message --info "$@"
 }
 
 ui_error() {
-    ui --error --width=420 --text="$(headline "$1")" "${@:2}" || true
+    ui_message --error "$@"
+}
+
+# A message dialog, or a notification where zenity is missing. The log gets it in
+# any case, unless its folder takes nothing.
+ui_message() {
+    local title body
+    title="$(plain "${2%%\\n\\n*}")"
+    body="$(plain "${2#"${2%%\\n\\n*}"}")"
+    { mkdir -p "$logs" && log "${title}${body:+. ${body}}"; } 2>/dev/null || true
+    if command -v zenity >/dev/null; then
+        ui "$1" --width=420 --text="$(headline "$2")" "${@:3}" || true
+    else
+        show_notification "$title" "$body" 2>/dev/null || true
+    fi
+}
+
+# The text of a dialog on one line: without markup and the path of the log, each
+# heading with a colon. An escaped backslash waits as \x01, so it starts no \n.
+plain() {
+    local text="${1%"$(log_hint)"}"
+    sed -Ez -e 's/\\\\/\x01/g' -e 's/<b> ⚠ ([^<]*) <\/b><\/span>\\n/\1: /g' -e 's/<b>([^<]*)<\/b>\\n/\1: /g' \
+        -e 's/<[^>]*>//g' -e 's/\.?(\\n){2}/. /g' -e 's/(\\n|[[:space:]])+/ /g' -e 's/^[. ]+//; s/ +$//' \
+        -e 's/&lt;/</g; s/&gt;/>/g; s/&amp;/\&/g; s/\x01/\\/g' <<<"$text"
 }
 
 ui_ask() {
@@ -3325,15 +3353,44 @@ failed() {
 }
 
 check_requirements() {
-    local command missing=() text
+    local command missing=() install text
     for command in "${REQUIRES[@]}"; do
         command -v "$command" >/dev/null || missing+=("$command")
     done
     ((${#missing[@]})) || return 0
-    text="Install them with the package manager"
-    echo "Programs missing: ${missing[*]}. ${text}." >&2
-    ui_error "D2Launcher did not start$(alert_part 'Programs missing' "${text}.")$(part Programs "<tt>${missing[*]}</tt>")" 2>/dev/null
+    install="$(install_command "${missing[@]}")" || install=''
+    echo "Programs missing: ${missing[*]}. Install them with ${install:-the package manager}" >&2
+    if [[ -n $install ]]; then
+        text="Run <tt>${install}</tt>"
+    else
+        text="Install them with the package manager.$(part Programs "<tt>${missing[*]}</tt>")"
+    fi
+    ui_error "D2Launcher did not start$(alert_part 'Programs missing' "$text")" 2>/dev/null
     exit 1
+}
+
+# The command that installs the programs given. It fails on a distribution that is
+# none of these and builds on none of them.
+install_command() {
+    local install program package packages=''
+    case " $(os_release ID) $(os_release ID_LIKE) " in
+    *' debian '* | *' ubuntu '*) install='apt install' ;;
+    *' fedora '*) install='dnf install' ;;
+    *' suse '*) install='zypper install' ;;
+    *' arch '*) install='pacman -S' ;;
+    *) return 1 ;;
+    esac
+    for program in "$@"; do
+        case $program in
+        cmp | diff) package=diffutils ;;
+        flock) package=util-linux ;;
+        sha*sum) package=coreutils ;;
+        xz) [[ $install == apt* ]] && package=xz-utils || package=xz ;;
+        *) package="$program" ;;
+        esac
+        [[ " ${packages} " == *" ${package} "* ]] || packages+="${packages:+ }${package}"
+    done
+    printf 'sudo %s %s\n' "$install" "$packages"
 }
 
 # The rules of the launcher and of each job.
@@ -3382,7 +3439,11 @@ main() {
         mkdir -p "$folder" || refuse 'Folder not created' "Connect the drive of $(path_text "$folder") or make it writable."
     done
     if ! only_one; then
-        show_notification 'D2Launcher already running' || ui_info 'D2Launcher already running'
+        if show_notification 'D2Launcher already running'; then
+            log 'D2Launcher already running' 2>/dev/null || true
+        else
+            ui_info 'D2Launcher already running'
+        fi
         return 0
     fi
     rotate_logs
