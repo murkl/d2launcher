@@ -8,7 +8,8 @@ Every task runs through `make`.
 | --- | --- |
 | `make deps` | Installs the launcher dependencies and the linter on Arch Linux |
 | `make run` | Starts the launcher with its home in `dist/` |
-| `make lint` | Checks the scripts |
+| `make lint` | Checks the scripts and translations |
+| `make pot` | Writes the template of the translations, after a change of a text |
 | `make checksums TWEAKS=d2gl` | Writes the download checksums into a tweak, into all without `TWEAKS` |
 | `make package VERSION=5.3.0` | Builds the AUR package and the release tarball for a tag |
 | `make publish` | Pushes the package to the AUR |
@@ -37,6 +38,26 @@ Each built-in tweak is a script in `src/tweaks/`.
 - To update a tool, change the version under `@env`, run `make checksums` and test the tweak
 - Put the files of a tweak into `src/tweaks/<id>`, with the licenses of third-party files
 - Name the folder a tweak adds to the game folder in lowercase, without spaces. Files of the tool keep their names
+
+## Translating
+
+Each language is a file `po/<language>.po`. Request a new one on **[➜ Weblate](https://hosted.weblate.org/engage/d2launcher/)** and translate there. Weblate opens the pull request.
+
+To work without Weblate, copy the template:
+
+```sh
+cp po/d2launcher.pot po/fr.po
+```
+
+Set `Language` in its head, translate and look at the result with `make run`.
+
+Keep each placeholder such as `{version}`. Its place in the sentence is free.
+
+In the scripts, the texts are in English:
+
+- Write each text of the interface as `$(t 'Play {version}' version "$tag")`, in the markup of a dialog with `tm`. Log messages stay plain
+- Use whole sentences, with a placeholder for each value
+- Print messages of a tweak as `echo 'Label: text'` without variables
 
 ## Workflow
 

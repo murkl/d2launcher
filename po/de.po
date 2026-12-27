@@ -1,0 +1,1010 @@
+# German translation of D2Launcher.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: d2launcher\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#, python-brace-format
+msgid "Line {number}"
+msgstr "Zeile {number}"
+
+msgid "a setting is setting=value."
+msgstr "Eine Einstellung hat die Form Einstellung=Wert."
+
+msgid "median_xl is true or false."
+msgstr "median_xl ist true oder false."
+
+msgid "channel is public or beta."
+msgstr "channel ist public oder beta."
+
+msgid "keep is a file name of the game folder, such as font.mpq."
+msgstr "keep ist ein Dateiname aus dem Spielordner, etwa font.mpq."
+
+msgid "game_env is NAME=value, such as PULSE_LATENCY_MSEC=120."
+msgstr "game_env hat die Form NAME=Wert, etwa PULSE_LATENCY_MSEC=120."
+
+msgid "WINEPREFIX is set by prefix."
+msgstr "WINEPREFIX wird mit prefix gesetzt."
+
+#, python-brace-format
+msgid "{setting} runs without a shell. Leave out {characters} and quotes."
+msgstr "{setting} läuft ohne Shell. {characters} und Anführungszeichen weglassen."
+
+#, python-brace-format
+msgid "{setting} takes no {word}."
+msgstr "{setting} nimmt kein {word} an."
+
+msgid "game_options starts with -, such as -ns."
+msgstr "game_options beginnt mit -, etwa -ns."
+
+#, python-brace-format
+msgid "{program} not found."
+msgstr "{program} nicht gefunden."
+
+#, python-brace-format
+msgid "{program} has no wineserver beside it."
+msgstr "Neben {program} liegt kein wineserver."
+
+#, python-brace-format
+msgid "wine_version is a release of Kron4ek's Wine-Builds, such as {release}."
+msgstr "wine_version ist ein Release der Wine-Builds von Kron4ek, etwa {release}."
+
+msgid "prefix is an absolute path, such as ~/Games/diablo2."
+msgstr "prefix ist ein absoluter Pfad, etwa ~/Games/diablo2."
+
+msgid "prefix lies in a folder D2Launcher replaces. Move the Wine prefix to another one."
+msgstr "prefix liegt in einem Ordner, den D2Launcher ersetzt. Das Wine-Präfix in einen anderen verschieben."
+
+msgid "tweak_env is NAME=value, such as TOOL_VERSION=1.2."
+msgstr "tweak_env hat die Form NAME=Wert, etwa TOOL_VERSION=1.2."
+
+#, python-brace-format
+msgid "{variable} is set by D2Launcher."
+msgstr "{variable} wird von D2Launcher gesetzt."
+
+#, python-brace-format
+msgid "unknown setting {setting}. Settings: {settings}."
+msgstr "Unbekannte Einstellung {setting}. Einstellungen: {settings}."
+
+msgid "Configuration invalid"
+msgstr "Konfiguration ungültig"
+
+msgid "Configuration"
+msgstr "Konfiguration"
+
+msgid "Save"
+msgstr "Speichern"
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Configuration not saved"
+msgstr "Konfiguration nicht gespeichert"
+
+msgid "File"
+msgstr "Datei"
+
+msgid "Configuration saved"
+msgstr "Konfiguration gespeichert"
+
+msgid "Log"
+msgstr "Protokoll"
+
+msgid "Ok"
+msgstr "OK"
+
+msgid "unknown"
+msgstr "unbekannt"
+
+msgid "not installed"
+msgstr "nicht installiert"
+
+msgid "Reference"
+msgstr "Referenz"
+
+msgid "Setting up Wine"
+msgstr "Wine wird eingerichtet"
+
+msgid "Wine prefix setup failed"
+msgstr "Einrichten des Wine-Präfixes fehlgeschlagen"
+
+msgid "Downloading Wine"
+msgstr "Wine wird heruntergeladen"
+
+msgid "Wine installation failed"
+msgstr "Wine-Installation fehlgeschlagen"
+
+msgid "Backing up the saves"
+msgstr "Spielstände werden gesichert"
+
+msgid "Saves backup failed"
+msgstr "Sichern der Spielstände fehlgeschlagen"
+
+msgid "Updating the Wine prefix"
+msgstr "Wine-Präfix wird aktualisiert"
+
+msgid "Wine prefix update failed"
+msgstr "Aktualisieren des Wine-Präfixes fehlgeschlagen"
+
+msgid "Windows version setup failed"
+msgstr "Einrichten der Windows-Version fehlgeschlagen"
+
+msgid "Save folder missing"
+msgstr "Ordner der Spielstände fehlt"
+
+msgid "Drive missing"
+msgstr "Laufwerk fehlt"
+
+#, python-brace-format
+msgid "Connect the drive of {folder} or delete the link."
+msgstr "Laufwerk von {folder} anschließen oder die Verknüpfung löschen."
+
+msgid "Programs"
+msgstr "Programme"
+
+msgid "This also updates the Wine prefix at the next start. The saves are backed up first."
+msgstr "Der nächste Start aktualisiert auch das Wine-Präfix. Die Spielstände werden vorher gesichert."
+
+msgid "Download Wine again?"
+msgstr "Wine erneut herunterladen?"
+
+msgid "Installed"
+msgstr "Installiert"
+
+msgid "Download"
+msgstr "Herunterladen"
+
+msgid "Wine installed"
+msgstr "Wine installiert"
+
+msgid "Removing Median XL"
+msgstr "Median XL wird entfernt"
+
+msgid "Median XL removal failed"
+msgstr "Entfernen von Median XL fehlgeschlagen"
+
+msgid "Median XL removed"
+msgstr "Median XL entfernt"
+
+msgid "Tweaks left out"
+msgstr "Tweaks ausgelassen"
+
+msgid "Program missing"
+msgstr "Programm fehlt"
+
+msgid "Install the program or reinstall the tweak."
+msgstr "Das Programm installieren oder den Tweak neu installieren."
+
+msgid "Renderer setup failed"
+msgstr "Einrichten des Renderers fehlgeschlagen"
+
+msgid "Diablo II did not start"
+msgstr "Diablo II nicht gestartet"
+
+msgid "Diablo II ended with an error"
+msgstr "Diablo II mit einem Fehler beendet"
+
+msgid "Tweak failed"
+msgstr "Tweak fehlgeschlagen"
+
+msgid "Restore Diablo II?"
+msgstr "Diablo II wiederherstellen?"
+
+msgid "The game folder is missing. D2Launcher holds a copy."
+msgstr "Der Spielordner fehlt. D2Launcher hat eine Kopie."
+
+msgid "Restore"
+msgstr "Wiederherstellen"
+
+msgid "Choose a Folder"
+msgstr "Ordner wählen"
+
+msgid "Restoring Diablo II"
+msgstr "Diablo II wird wiederhergestellt"
+
+msgid "Restore failed"
+msgstr "Wiederherstellen fehlgeschlagen"
+
+msgid "Diablo II with Lord of Destruction required"
+msgstr "Diablo II mit Lord of Destruction erforderlich"
+
+msgid "Folder required"
+msgstr "Ordner erforderlich"
+
+msgid "Choose the Diablo II folder. D2Launcher copies it."
+msgstr "Den Ordner von Diablo II wählen. D2Launcher kopiert ihn."
+
+msgid "Copying Diablo II"
+msgstr "Diablo II wird kopiert"
+
+msgid "Diablo II copy failed"
+msgstr "Kopieren von Diablo II fehlgeschlagen"
+
+msgid "Diablo II set up"
+msgstr "Diablo II eingerichtet"
+
+msgid "Original Diablo II required"
+msgstr "Originales Diablo II erforderlich"
+
+msgid "Choose the folder with Lord of Destruction once. D2Launcher keeps a copy."
+msgstr "Den Ordner mit Lord of Destruction einmal wählen. D2Launcher behält eine Kopie."
+
+msgid "Folder not usable"
+msgstr "Ordner nicht verwendbar"
+
+msgid "Overlaps the D2Launcher folder"
+msgstr "Überschneidung mit dem Ordner von D2Launcher"
+
+msgid "Choose the Diablo II folder."
+msgstr "Den Ordner von Diablo II wählen."
+
+msgid "Chosen folder"
+msgstr "Gewählter Ordner"
+
+msgid "D2Launcher folder"
+msgstr "Ordner von D2Launcher"
+
+msgid "Diablo II.exe not found"
+msgstr "Diablo II.exe nicht gefunden"
+
+msgid "Use the incomplete folder?"
+msgstr "Unvollständigen Ordner verwenden?"
+
+msgid "Installation incomplete"
+msgstr "Installation unvollständig"
+
+msgid "Diablo II asks for its disc without these files. Choose a full installation."
+msgstr "Ohne diese Dateien verlangt Diablo II die Disc. Eine vollständige Installation wählen."
+
+msgid "Missing files"
+msgstr "Fehlende Dateien"
+
+msgid "Use Anyway"
+msgstr "Trotzdem verwenden"
+
+msgid "Use the folder with Median XL?"
+msgstr "Ordner mit Median XL verwenden?"
+
+msgid "Contains Median XL"
+msgstr "Enthält Median XL"
+
+msgid "Choose a folder without it to play Diablo II alone."
+msgstr "Für Diablo II allein einen Ordner ohne Median XL wählen."
+
+msgid "Diablo II not copied"
+msgstr "Diablo II nicht kopiert"
+
+msgid "Not enough disk space"
+msgstr "Zu wenig Speicherplatz"
+
+#, python-brace-format
+msgid "Free up {size}."
+msgstr "{size} freigeben."
+
+msgid "Required"
+msgstr "Erforderlich"
+
+#, python-brace-format
+msgid "{size} in {folder}"
+msgstr "{size} in {folder}"
+
+msgid "Available"
+msgstr "Verfügbar"
+
+msgid "Checking for Median XL updates"
+msgstr "Suche nach Updates für Median XL"
+
+msgid "Median XL server unreachable"
+msgstr "Server von Median XL nicht erreichbar"
+
+#, python-brace-format
+msgid "Median XL {version} is up to date"
+msgstr "Median XL {version} ist auf dem neuesten Stand"
+
+#, python-brace-format
+msgid "Update to Median XL {version}?"
+msgstr "Auf Median XL {version} aktualisieren?"
+
+msgid "Update"
+msgstr "Aktualisieren"
+
+#, python-brace-format
+msgid "Play {version}"
+msgstr "{version} spielen"
+
+msgid "Later"
+msgstr "Später"
+
+#, python-brace-format
+msgid "Downloading Median XL {version}"
+msgstr "Median XL {version} wird heruntergeladen"
+
+#, python-brace-format
+msgid "Median XL {version} download failed"
+msgstr "Herunterladen von Median XL {version} fehlgeschlagen"
+
+#, python-brace-format
+msgid "Downloading {file}, file {number} of {total}"
+msgstr "{file} wird heruntergeladen, Datei {number} von {total}"
+
+#, python-brace-format
+msgid "Installing Median XL {version}"
+msgstr "Median XL {version} wird installiert"
+
+#, python-brace-format
+msgid "Median XL {version} installation failed"
+msgstr "Installation von Median XL {version} fehlgeschlagen"
+
+#, python-brace-format
+msgid "Median XL {version} installed"
+msgstr "Median XL {version} installiert"
+
+msgid "Keep changed files?"
+msgstr "Geänderte Dateien behalten?"
+
+#, python-brace-format
+msgid "They differ from Median XL {version}. Replace backs them up first."
+msgstr "Sie weichen von Median XL {version} ab. „Ersetzen“ sichert sie vorher."
+
+msgid "Changed files"
+msgstr "Geänderte Dateien"
+
+msgid "Keep Mine"
+msgstr "Eigene behalten"
+
+msgid "Replace"
+msgstr "Ersetzen"
+
+#, python-brace-format
+msgid "{status}, update available"
+msgstr "{status}, Update verfügbar"
+
+msgid "Tweaks"
+msgstr "Tweaks"
+
+msgid "Tweak"
+msgstr "Tweak"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "Game"
+msgstr "Spiel"
+
+msgid "Description"
+msgstr "Beschreibung"
+
+msgid "Not available without Median XL"
+msgstr "Nicht verfügbar ohne Median XL"
+
+msgid "Not available with Median XL"
+msgstr "Nicht verfügbar mit Median XL"
+
+#, python-brace-format
+msgid "Set {setting} in the configuration."
+msgstr "In der Konfiguration {setting} setzen."
+
+msgid "Tweak invalid"
+msgstr "Tweak ungültig"
+
+msgid "Update available"
+msgstr "Update verfügbar"
+
+msgid "Reinstall the tweak."
+msgstr "Den Tweak neu installieren."
+
+#, python-brace-format
+msgid "{tweak} did not open"
+msgstr "{tweak} nicht geöffnet"
+
+msgid "Open"
+msgstr "Öffnen"
+
+msgid "Disable"
+msgstr "Deaktivieren"
+
+msgid "Enable"
+msgstr "Aktivieren"
+
+msgid "Install"
+msgstr "Installieren"
+
+msgid "Reinstall"
+msgstr "Neu installieren"
+
+msgid "Uninstall"
+msgstr "Deinstallieren"
+
+#, python-brace-format
+msgid "{tweak} installed"
+msgstr "{tweak} installiert"
+
+#, python-brace-format
+msgid "{tweak} not installed"
+msgstr "{tweak} nicht installiert"
+
+#, python-brace-format
+msgid "{tweak} failed with status {status}"
+msgstr "{tweak} mit Status {status} fehlgeschlagen"
+
+msgid "Output"
+msgstr "Ausgabe"
+
+msgid "Reinstall outdated tweaks?"
+msgstr "Veraltete Tweaks neu installieren?"
+
+msgid "Play"
+msgstr "Spielen"
+
+msgid "@game is median-xl, diablo2 or all."
+msgstr "@game ist median-xl, diablo2 oder all."
+
+msgid "@conflicts is one ID per line."
+msgstr "@conflicts ist eine ID pro Zeile."
+
+msgid "@options starts with -, such as -direct."
+msgstr "@options beginnt mit -, etwa -direct."
+
+msgid "@env is NAME=value, such as TOOL_VERSION=1.2."
+msgstr "@env hat die Form NAME=Wert, etwa TOOL_VERSION=1.2."
+
+msgid "@download is a file name, its sha256 and its URL."
+msgstr "@download besteht aus Dateiname, sha256 und URL."
+
+msgid "@download over http takes no variable."
+msgstr "@download über http nimmt keine Variable an."
+
+#, python-brace-format
+msgid "unknown key {key}. Keys: {keys}."
+msgstr "Unbekannter Schlüssel {key}. Schlüssel: {keys}."
+
+#, python-brace-format
+msgid "{key} appears only once."
+msgstr "{key} kommt nur einmal vor."
+
+msgid "All"
+msgstr "Alle"
+
+msgid "Game wrapper"
+msgstr "Startprogramm"
+
+msgid "Starts the game while the tweak is enabled"
+msgstr "Startet das Spiel, solange der Tweak aktiviert ist"
+
+msgid "Game options"
+msgstr "Spieloptionen"
+
+msgid "Set automatically while the tweak is enabled"
+msgstr "Automatisch gesetzt, solange der Tweak aktiviert ist"
+
+msgid "Conflicts"
+msgstr "Konflikte"
+
+msgid "Replaces the built-in tweak and its updates"
+msgstr "Ersetzt den mitgelieferten Tweak und dessen Updates"
+
+msgid "Install script"
+msgstr "Installationsskript"
+
+#, python-brace-format
+msgid "{tweak} disabled"
+msgstr "{tweak} deaktiviert"
+
+#, python-brace-format
+msgid "It conflicts with {tweak}."
+msgstr "Steht in Konflikt mit {tweak}."
+
+msgid "Enabled"
+msgstr "Aktiviert"
+
+msgid "Disabled"
+msgstr "Deaktiviert"
+
+#, python-brace-format
+msgid "Installing {tweak}"
+msgstr "{tweak} wird installiert"
+
+#, python-brace-format
+msgid "{tweak} cancelled"
+msgstr "{tweak} abgebrochen"
+
+msgid "Tweak incomplete"
+msgstr "Tweak unvollständig"
+
+#, python-brace-format
+msgid "{tweak} left out"
+msgstr "{tweak} ausgelassen"
+
+msgid "The tweak is invalid."
+msgstr "Der Tweak ist ungültig."
+
+#, python-brace-format
+msgid "{tweak} installation failed"
+msgstr "Installation von {tweak} fehlgeschlagen"
+
+msgid "Reinstalls"
+msgstr "Installiert neu"
+
+#, python-brace-format
+msgid "Uninstall {tweak}?"
+msgstr "{tweak} deinstallieren?"
+
+msgid "Backs up"
+msgstr "Sichert"
+
+#, python-brace-format
+msgid "The files of the tweak, to {folder}"
+msgstr "Die Dateien des Tweaks, nach {folder}"
+
+#, python-brace-format
+msgid "Uninstalling {tweak}"
+msgstr "{tweak} wird deinstalliert"
+
+#, python-brace-format
+msgid "{tweak} uninstall failed"
+msgstr "Deinstallation von {tweak} fehlgeschlagen"
+
+#, python-brace-format
+msgid "{tweak} uninstalled"
+msgstr "{tweak} deinstalliert"
+
+msgid "Not verified"
+msgstr "Nicht geprüft"
+
+#, python-brace-format
+msgid "{file} is not from the tested version."
+msgstr "{file} stammt nicht aus der getesteten Version."
+
+#, python-brace-format
+msgid "Diablo II and Median XL {version}"
+msgstr "Diablo II und Median XL {version}"
+
+msgid "Saves"
+msgstr "Spielstände"
+
+msgid "Reset the game folder?"
+msgstr "Spielordner zurücksetzen?"
+
+msgid "Removes all tweaks"
+msgstr "Entfernt alle Tweaks"
+
+msgid "Install them again afterwards."
+msgstr "Danach erneut installieren."
+
+msgid "Restores"
+msgstr "Stellt wieder her"
+
+msgid "Keeps"
+msgstr "Behält"
+
+#, python-brace-format
+msgid "All changed and added files, such as tweak settings, to {folder}"
+msgstr "Alle geänderten und hinzugefügten Dateien, etwa Einstellungen von Tweaks, nach {folder}"
+
+msgid "Reset"
+msgstr "Zurücksetzen"
+
+msgid "Resetting the game folder"
+msgstr "Spielordner wird zurückgesetzt"
+
+msgid "Reset failed"
+msgstr "Zurücksetzen fehlgeschlagen"
+
+msgid "Game folder reset"
+msgstr "Spielordner zurückgesetzt"
+
+msgid "Game folder rebuilt"
+msgstr "Spielordner neu aufgebaut"
+
+msgid "Tweaks removed"
+msgstr "Tweaks entfernt"
+
+msgid "Install them again."
+msgstr "Erneut installieren."
+
+msgid "(damaged)"
+msgstr "(beschädigt)"
+
+#, python-brace-format
+msgid "Restore the saves of Median XL {version}?"
+msgstr "Spielstände von Median XL {version} wiederherstellen?"
+
+msgid "Backup"
+msgstr "Sicherung"
+
+msgid "Restore replaces"
+msgstr "Beim Wiederherstellen ersetzt"
+
+msgid "Saves of the same name, the others stay"
+msgstr "Gleichnamige Spielstände, die anderen bleiben"
+
+msgid "The current saves"
+msgstr "Die aktuellen Spielstände"
+
+msgid "Skip"
+msgstr "Überspringen"
+
+msgid "Restoring the saves"
+msgstr "Spielstände werden wiederhergestellt"
+
+msgid "Saves restored"
+msgstr "Spielstände wiederhergestellt"
+
+msgid "Exporting the saves"
+msgstr "Spielstände werden exportiert"
+
+msgid "Export failed"
+msgstr "Exportieren fehlgeschlagen"
+
+msgid "Saves exported"
+msgstr "Spielstände exportiert"
+
+msgid "Importing the saves"
+msgstr "Spielstände werden importiert"
+
+msgid "Import failed"
+msgstr "Importieren fehlgeschlagen"
+
+msgid "Saves imported"
+msgstr "Spielstände importiert"
+
+msgid "Zip file unreadable"
+msgstr "Zip-Datei nicht lesbar"
+
+msgid "Previous saves"
+msgstr "Vorherige Spielstände"
+
+msgid "In the newest backup"
+msgstr "In der neuesten Sicherung"
+
+msgid "Checking for D2Launcher updates"
+msgstr "Suche nach Updates für D2Launcher"
+
+msgid "Update check failed"
+msgstr "Suche nach Updates fehlgeschlagen"
+
+#, python-brace-format
+msgid "D2Launcher {version} is up to date"
+msgstr "D2Launcher {version} ist auf dem neuesten Stand"
+
+#, python-brace-format
+msgid "Update to D2Launcher {version}?"
+msgstr "Auf D2Launcher {version} aktualisieren?"
+
+#, python-brace-format
+msgid "Installing D2Launcher {version}"
+msgstr "D2Launcher {version} wird installiert"
+
+#, python-brace-format
+msgid "D2Launcher {version} installation failed"
+msgstr "Installation von D2Launcher {version} fehlgeschlagen"
+
+#, python-brace-format
+msgid "D2Launcher {version} installed"
+msgstr "D2Launcher {version} installiert"
+
+msgid "It restarts now."
+msgstr "D2Launcher startet neu."
+
+#, python-brace-format
+msgid "D2Launcher {version} available"
+msgstr "D2Launcher {version} verfügbar"
+
+msgid "Update in Settings."
+msgstr "In den Einstellungen aktualisieren."
+
+msgid "Starts the game with the enabled tweaks"
+msgstr "Startet das Spiel mit den aktivierten Tweaks"
+
+msgid "Updates Median XL or installs another version"
+msgstr "Aktualisiert Median XL oder installiert eine andere Version"
+
+msgid "Installs and configures additions to the game"
+msgstr "Installiert und konfiguriert Erweiterungen für das Spiel"
+
+msgid "Restores, exports and imports the saves"
+msgstr "Stellt Spielstände wieder her, exportiert und importiert sie"
+
+msgid "Settings"
+msgstr "Einstellungen"
+
+msgid "Configures the game, Wine and D2Launcher"
+msgstr "Konfiguriert das Spiel, Wine und D2Launcher"
+
+msgid "Menu"
+msgstr "Menü"
+
+msgid "Exit"
+msgstr "Beenden"
+
+msgid "Check for Updates"
+msgstr "Nach Updates suchen"
+
+msgid "Newest"
+msgstr "Neueste"
+
+msgid "Channel"
+msgstr "Kanal"
+
+#, python-brace-format
+msgid "Reinstall Median XL {version}?"
+msgstr "Median XL {version} neu installieren?"
+
+msgid "Public"
+msgstr "Öffentlich"
+
+msgid "Beta"
+msgstr "Beta"
+
+msgid "Edits the settings of the game, Wine and tweaks"
+msgstr "Bearbeitet die Einstellungen von Spiel, Wine und Tweaks"
+
+msgid "Wine Configuration"
+msgstr "Wine-Konfiguration"
+
+msgid "Edits the Windows version, drives and audio of Wine"
+msgstr "Bearbeitet Windows-Version, Laufwerke und Audio von Wine"
+
+msgid "Run Program"
+msgstr "Programm ausführen"
+
+msgid "Opens an .exe or .msi file in the Wine prefix of the game"
+msgstr "Öffnet eine .exe- oder .msi-Datei im Wine-Präfix des Spiels"
+
+msgid "Reset Game Folder"
+msgstr "Spielordner zurücksetzen"
+
+msgid "Restores the original files and removes all tweaks, saves stay"
+msgstr "Stellt Originaldateien wieder her, entfernt alle Tweaks, behält Spielstände"
+
+msgid "Reinstall Wine"
+msgstr "Wine neu installieren"
+
+msgid "Downloads Wine again"
+msgstr "Lädt Wine erneut herunter"
+
+msgid "Update D2Launcher"
+msgstr "D2Launcher aktualisieren"
+
+msgid "Installs the newest version"
+msgstr "Installiert die neueste Version"
+
+msgid "No backups yet"
+msgstr "Noch keine Sicherungen"
+
+msgid "Import"
+msgstr "Importieren"
+
+msgid "Export"
+msgstr "Exportieren"
+
+msgid "Date"
+msgstr "Datum"
+
+msgid "Version"
+msgstr "Version"
+
+msgid "Protected"
+msgstr "Geschützt"
+
+msgid "Characters"
+msgstr "Charaktere"
+
+msgid "Unprotect"
+msgstr "Schutz aufheben"
+
+msgid "Unprotecting the backup"
+msgstr "Schutz der Sicherung wird aufgehoben"
+
+msgid "Unprotect failed"
+msgstr "Aufheben des Schutzes fehlgeschlagen"
+
+msgid "This backup is never deleted automatically."
+msgstr "Diese Sicherung wird nie automatisch gelöscht."
+
+msgid "Protect"
+msgstr "Schützen"
+
+msgid "Protecting the backup"
+msgstr "Sicherung wird geschützt"
+
+msgid "Protect failed"
+msgstr "Schützen fehlgeschlagen"
+
+msgid "Protect keeps this backup from being deleted automatically."
+msgstr "„Schützen“ bewahrt diese Sicherung vor dem automatischen Löschen."
+
+#, python-brace-format
+msgid "Backup of {date}"
+msgstr "Sicherung vom {date}"
+
+msgid "Wine prefix in the way"
+msgstr "Wine-Präfix im Weg"
+
+#, python-brace-format
+msgid "Move {folder} to another folder and set it as prefix in {file}."
+msgstr "{folder} in einen anderen Ordner verschieben und ihn in {file} als prefix setzen."
+
+msgid "Two folders for the same files"
+msgstr "Zwei Ordner für dieselben Dateien"
+
+#, python-brace-format
+msgid "Keep {folder} or {other} and move the other one away."
+msgstr "{folder} oder {other} behalten und den anderen Ordner wegverschieben."
+
+msgid "D2Launcher did not start"
+msgstr "D2Launcher nicht gestartet"
+
+msgid "Wine still running"
+msgstr "Wine läuft noch"
+
+msgid "Close Diablo II and every other program in Wine."
+msgstr "Diablo II und alle anderen Programme in Wine schließen."
+
+msgid "Settings migrated"
+msgstr "Einstellungen übernommen"
+
+msgid "Diablo II starts with -3dfx."
+msgstr "Diablo II startet mit -3dfx."
+
+msgid "Install D2Stats in Tweaks to start it with the game."
+msgstr "D2Stats unter Tweaks installieren, um es mit dem Spiel zu starten."
+
+msgid "Moving Diablo II into the store"
+msgstr "Diablo II wird in die Ablage verschoben"
+
+msgid "Diablo II migration failed"
+msgstr "Übernehmen von Diablo II fehlgeschlagen"
+
+msgid "Delete the separate Diablo II folder?"
+msgstr "Separaten Ordner von Diablo II löschen?"
+
+msgid "Deletes"
+msgstr "Löscht"
+
+#, python-brace-format
+msgid "{folder} and its backup"
+msgstr "{folder} und seine Sicherung"
+
+msgid "Moves"
+msgstr "Verschiebt"
+
+#, python-brace-format
+msgid "Saves to the shared folder, those of the same name to {folder}"
+msgstr "Spielstände in den gemeinsamen Ordner, gleichnamige nach {folder}"
+
+msgid "Delete"
+msgstr "Löschen"
+
+#, python-brace-format
+msgid "Previous settings in {file}."
+msgstr "Vorherige Einstellungen in {file}."
+
+#, python-brace-format
+msgid "Moving Median XL {version} into the new store"
+msgstr "Median XL {version} wird in die neue Ablage verschoben"
+
+#, python-brace-format
+msgid "Median XL {version} migration failed"
+msgstr "Übernehmen von Median XL {version} fehlgeschlagen"
+
+msgid "D2Launcher stopped"
+msgstr "D2Launcher abgebrochen"
+
+#, python-brace-format
+msgid "Run {command}"
+msgstr "{command} ausführen"
+
+msgid "Install them with the package manager."
+msgstr "Mit der Paketverwaltung installieren."
+
+msgid "Programs missing"
+msgstr "Programme fehlen"
+
+msgid "Folder not created"
+msgstr "Ordner nicht erstellt"
+
+#, python-brace-format
+msgid "Connect the drive of {folder} or make it writable."
+msgstr "Laufwerk von {folder} anschließen oder den Ordner beschreibbar machen."
+
+msgid "D2Launcher already running"
+msgstr "D2Launcher läuft bereits"
+
+msgid "cnc-ddraw"
+msgstr "cnc-ddraw"
+
+msgid "Draws the game with DirectDraw, for older graphics cards."
+msgstr "Zeichnet das Spiel mit DirectDraw, für ältere Grafikkarten."
+
+msgid "Tweaks › cnc-ddraw › Open"
+msgstr "Tweaks › cnc-ddraw › Öffnen"
+
+msgid "D2GL"
+msgstr "D2GL"
+
+msgid "Draws the game with OpenGL and adds shaders."
+msgstr "Zeichnet das Spiel mit OpenGL und ergänzt Shader."
+
+msgid "Ctrl+O in the game"
+msgstr "Strg+O im Spiel"
+
+msgid "D2MXLUtils"
+msgstr "D2MXLUtils"
+
+msgid "Shows character stats, filters loot and notifies of item drops."
+msgstr "Zeigt Charakterwerte, filtert Beute und meldet Funde."
+
+msgid "Python required"
+msgstr "Python erforderlich"
+
+msgid "Install Python for keys and clicks in the D2MXLUtils panels on GNOME."
+msgstr "Python für Tasten und Klicks in den Fenstern von D2MXLUtils unter GNOME installieren."
+
+msgid "Already running"
+msgstr "Läuft bereits"
+
+msgid "Switch to its window."
+msgstr "Zum Fenster wechseln."
+
+msgid "Start failed"
+msgstr "Start fehlgeschlagen"
+
+msgid "Check d2mxlutils/d2mxlutils.log in the game folder."
+msgstr "d2mxlutils/d2mxlutils.log im Spielordner prüfen."
+
+msgid "D2Stats"
+msgstr "D2Stats"
+
+msgid "Shows character stats and notifies of item drops."
+msgstr "Zeigt Charakterwerte und meldet Funde."
+
+msgid "D2Stats did not open"
+msgstr "D2Stats nicht geöffnet"
+
+msgid "Check d2stats/d2stats.log in the game folder. A Vulkan driver may be missing."
+msgstr "d2stats/d2stats.log im Spielordner prüfen. Möglicherweise fehlt ein Vulkan-Treiber."
+
+msgid "Tweaks › D2Stats › Open"
+msgstr "Tweaks › D2Stats › Öffnen"
+
+msgid "Offline Tools"
+msgstr "Offline Tools"
+
+msgid "Edits offline characters, items and stashes."
+msgstr "Bearbeitet Offline-Charaktere, Gegenstände und Truhen."
+
+msgid "Start"
+msgstr "Start"
+
+msgid "Tweaks › Offline Tools › Open"
+msgstr "Tweaks › Offline Tools › Öffnen"
+
+msgid "PlugY"
+msgstr "PlugY"
+
+msgid "Adds a shared stash with unlimited pages."
+msgstr "Ergänzt eine gemeinsame Truhe mit unbegrenzten Seiten."
+
+msgid "PlugY.ini in the game folder"
+msgstr "PlugY.ini im Spielordner"
+
+msgid "QOL Mod Pack"
+msgstr "QOL Mod Pack"
+
+msgid "Adds Will Scarlet's mods for 1.13d, with PlugY and D2GL."
+msgstr "Ergänzt Will Scarlets Mods für 1.13d, mit PlugY und D2GL."
+
+msgid "qol.ini and PlugY.ini in the game folder"
+msgstr "qol.ini und PlugY.ini im Spielordner"
+
+msgid "Diablo II Launcher"
+msgstr "Diablo-II-Launcher"
+
+msgid "Play Diablo II and Median XL with Wine"
+msgstr "Diablo II und Median XL mit Wine spielen"

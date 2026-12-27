@@ -259,6 +259,10 @@ The bundled Wine is Proton in the WoW64 build of [Kron4ek](https://github.com/Kr
 
 From the AUR, the package manager updates D2Launcher. From a release unpacked by hand, a notification at startup announces a new release, and **Update D2Launcher** downloads it, checks its sha256, installs it and restarts.
 
+## Language
+
+D2Launcher appears in the language of the system, or in English where a translation is missing. The log and the comments in the configuration are always English.
+
 ## Log
 
 Each start writes `~/.d2launcher/logs/d2launcher.log` and keeps the four previous ones as `d2launcher.log.1` to `.4`. Each line holds time, source (`launcher`, `wine`, `game` or `tweak`) and message:

@@ -9,6 +9,7 @@
 <p>
   <a href="https://aur.archlinux.org/packages/d2launcher"><img src="https://img.shields.io/aur/version/d2launcher?style=flat-square&label=aur&color=b08d3c" alt="AUR version"></a>
   <a href="https://github.com/murkl/d2launcher/releases/latest"><img src="https://img.shields.io/github/v/release/murkl/d2launcher?style=flat-square&label=release&color=b08d3c" alt="Latest release"></a>
+  <a href="https://hosted.weblate.org/engage/d2launcher/"><img src="https://img.shields.io/weblate/progress/d2launcher?style=flat-square&label=weblate&color=b08d3c" alt="Translated on Weblate"></a>
   <a href="../LICENSE"><img src="https://img.shields.io/badge/license-MIT-b08d3c?style=flat-square" alt="License"></a>
 </p>
 
@@ -27,6 +28,7 @@
 - Automatic backups of the saves, with restore, export and import
 - Bundled Wine, no 32-bit libraries needed
 - Choice of Median XL, Wine and tweak versions
+- English and German, translated on [Weblate](https://hosted.weblate.org/engage/d2launcher/)
 - Runs on x86_64 distributions with glibc and the Steam Deck
 
 ## Installation
@@ -45,9 +47,9 @@ Install the required packages:
 
 | Distribution | Command |
 | --- | --- |
-| Debian, Ubuntu, Linux Mint, Pop!_OS | `sudo apt install zenity curl jq zip unzip diffutils` |
-| Fedora | `sudo dnf install zenity curl jq zip unzip diffutils` |
-| openSUSE | `sudo zypper install zenity curl jq zip unzip diffutils` |
+| Debian, Ubuntu, Linux Mint, Pop!_OS | `sudo apt install zenity curl jq zip unzip diffutils gettext-base` |
+| Fedora | `sudo dnf install zenity curl jq zip unzip diffutils gettext-runtime` |
+| openSUSE | `sudo zypper install zenity curl jq zip unzip diffutils gettext-runtime` |
 
 Download `d2launcher-<version>.tar.gz` under **Assets** of the newest **[➜ Release](https://github.com/murkl/d2launcher/releases/latest)**, unpack it into a permanent folder and start `d2launcher` in it. It adds **Diablo II** to the app menu.
 
