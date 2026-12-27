@@ -548,8 +548,9 @@ notify() {
 }
 
 # Through the freedesktop interface that GNOME, KDE and the others share, with the
-# name and icon of the menu entry. A desktop-entry hint stays out: GNOME then drops
-# the notification together with its sender, which gdbus is for a moment only.
+# name and icon of the menu entry. The image-path hint puts the icon large before
+# the text. A desktop-entry hint stays out: GNOME then drops the notification
+# together with its sender, which gdbus is for a moment only.
 # It leaves the list once seen, as a new start brings it again. Without a
 # notification service it fails and stays in the log.
 show_notification() {
@@ -560,7 +561,7 @@ show_notification() {
     if ! output="$(gdbus call --session --timeout 5 --dest org.freedesktop.Notifications \
         --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify \
         "$(variant "$name")" 0 "$(variant "$icon")" "$(variant "$1")" "$(variant "$(markup "${2:-}")")" '@as []' \
-        "{'transient': <true>}" 'int32 -1' 2>&1)"; then
+        "{'transient': <true>, 'image-path': <$(variant "$icon")>}" 'int32 -1' 2>&1)"; then
         log "Notification not shown: ${output%%$'\n'*}"
         return 1
     fi
