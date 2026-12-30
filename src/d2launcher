@@ -440,7 +440,30 @@ log_system() {
 ui() {
     local shown=()
     labels "$@"
+    widen
     (exec -a "$APP_ID" zenity --title='' "${icon_option[@]}" "${shown[@]}")
+}
+
+# Widens shown of the caller where its buttons need more. All are as wide as the longest
+# label, which a translation sets, and GTK stacks them in a dialog too narrow for that.
+widen() {
+    local arg width=0 longest=0 least
+    local -A button=()
+    for arg in "${shown[@]}"; do
+        case $arg in
+        --width=*) width="${arg#*=}" ;;
+        --ok-label=* | --cancel-label=*) button["${arg%%=*}"]="${arg#*=}" ;;
+        --extra-button=*) button["$arg"]="${arg#*=}" ;;
+        esac
+    done
+    for arg in "${button[@]}"; do
+        ((${#arg} <= longest)) || longest=${#arg}
+    done
+    # In pixels: 9 a letter, 30 of padding and a gap of 12 a button, then the margins.
+    least=$((${#button[@]} * (9 * longest + 42) + 36))
+    # The width of a question is the one of its text, beside the icon.
+    [[ ${shown[0]} != --question ]] || least=$((least - 100))
+    ((${#button[@]} == 0 || width >= least)) || shown+=(--width="$least")
 }
 
 # Sets shown of the caller to the arguments of a dialog in the language of the user. zenity
@@ -3596,7 +3619,7 @@ only_one() {
 }
 
 usage() {
-    echo 'usage: d2launcher [--version | --checksums <tweak.sh>...]' >&2
+    echo 'usage: d2launcher [--play | --version | --checksums <tweak.sh>...]' >&2
     exit 2
 }
 
@@ -3614,7 +3637,7 @@ main() {
         write_checksums "${@:2}"
         return 0
         ;;
-    '') ;;
+    '' | --play) ;;
     *)
         usage
         ;;
@@ -3648,7 +3671,11 @@ main() {
     menu_entry
     notify_update 9>&- &
     # A first start sets everything up, so the menu opens ready to play.
-    [[ -d $game ]] || ready || true
+    if [[ ${1:-} == --play ]]; then
+        start_game
+    elif [[ ! -d $game ]]; then
+        ready || true
+    fi
     main_menu
 }
 
