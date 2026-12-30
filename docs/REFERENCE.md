@@ -259,6 +259,16 @@ The bundled Wine is Proton in the WoW64 build of [Kron4ek](https://github.com/Kr
 
 From the AUR, the package manager updates D2Launcher. From a release unpacked by hand, a notification at startup announces a new release, and **Update D2Launcher** downloads it, checks its sha256, installs it and restarts.
 
+## Game Launchers
+
+Add this command to a game launcher such as Faugus Launcher to start the game without the menu:
+
+```sh
+d2launcher --play
+```
+
+It does the same as **Play**. If the game does not start, the menu opens.
+
 ## Language
 
 D2Launcher appears in the language of the system, or in English where a translation is missing. The log and the comments in the configuration are always English.
